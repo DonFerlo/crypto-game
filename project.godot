@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.6", "Forward Plus")
 [autoload]
 
 GameState="*res://scripts/autoload/game_state.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 
