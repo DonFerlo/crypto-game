@@ -115,6 +115,14 @@ func client_join_challenge(challenge_id: int) -> void:
 func client_cancel_challenge() -> void:
 	rpc_id(1, "rpc_cancel_challenge")
 
+func client_request_lobby() -> void:
+	rpc_id(1, "rpc_request_lobby")
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_request_lobby() -> void:
+	if is_server():
+		_send_lobby_to(multiplayer.get_remote_sender_id())
+
 @rpc("any_peer", "call_remote", "reliable")
 func rpc_register(player_name: String) -> void:
 	if not is_server():

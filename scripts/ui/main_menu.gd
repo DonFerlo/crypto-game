@@ -175,10 +175,119 @@ func _build_ui() -> void:
 		13, Color(0.6, 0.62, 0.8))
 	v.add_child(controls)
 
+	v.add_child(_spacer(12))
+	_build_online_ui(v)
+
 	var footer := _label("BUILD. SHOOT. EARN.  —  DUELVERSE.GG", 13, ACCENT)
 	footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	v.add_child(_spacer(10))
 	v.add_child(footer)
+
+# --- Online lobby -----------------------------------------------------------
+
+var _online_panel: VBoxContainer
+var _lobby_panel: VBoxContainer
+var _challenge_list: VBoxContainer
+var _online_status: Label
+var _name_edit: LineEdit
+var _addr_edit: LineEdit
+
+func _build_online_ui(v: VBoxContainer) -> void:
+	v.add_child(_label("ONLINE 1V1 (BETA)", 18, Color(0.8, 0.8, 1.0)))
+	_online_status = _label("", 13, CYAN)
+	v.add_child(_online_status)
+
+	_online_panel = VBoxContainer.new()
+	_online_panel.add_theme_constant_override("separation", 8)
+	v.add_child(_online_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_online_panel.add_child(row)
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "YOUR NAME"
+	_name_edit.text = "PLAYER"
+	_name_edit.max_length = Net.MAX_NAME_LEN
+	_name_edit.custom_minimum_size = Vector2(150, 40)
+	row.add_child(_name_edit)
+	_addr_edit = LineEdit.new()
+	_addr_edit.text = "127.0.0.1:9050"
+	_addr_edit.custom_minimum_size = Vector2(190, 40)
+	row.add_child(_addr_edit)
+	var connect_btn := _button("CONNECT")
+	connect_btn.pressed.connect(_connect_online)
+	row.add_child(connect_btn)
+
+	_lobby_panel = VBoxContainer.new()
+	_lobby_panel.add_theme_constant_override("separation", 8)
+	_lobby_panel.visible = false
+	v.add_child(_lobby_panel)
+	_challenge_list = VBoxContainer.new()
+	_challenge_list.add_theme_constant_override("separation", 6)
+	_lobby_panel.add_child(_challenge_list)
+	var lobby_row := HBoxContainer.new()
+	lobby_row.add_theme_constant_override("separation", 8)
+	_lobby_panel.add_child(lobby_row)
+	var create_btn := _button("CREATE CHALLENGE (USES SELECTED MAP)")
+	create_btn.pressed.connect(func() -> void:
+		Net.client_create_challenge(GameState.selected_map)
+		_online_status.text = "CHALLENGE UP — WAITING FOR AN OPPONENT…")
+	lobby_row.add_child(create_btn)
+	var leave_btn := _button("DISCONNECT")
+	leave_btn.pressed.connect(_leave_online)
+	lobby_row.add_child(leave_btn)
+
+	Net.connected.connect(_on_net_connected)
+	Net.connection_failed.connect(func(reason: String) -> void:
+		_online_status.text = "CONNECTION FAILED: " + reason.to_upper())
+	Net.disconnected.connect(func() -> void:
+		_show_online_connect("SERVER CLOSED THE CONNECTION"))
+	Net.lobby_updated.connect(_on_lobby_updated)
+	Net.match_ready.connect(func(_map: int, _slot: int, _names: Array) -> void:
+		get_tree().change_scene_to_file("res://scenes/net_match.tscn"))
+	if Net.is_client():  # back from an online match
+		_show_lobby("CONNECTED")
+		Net.client_request_lobby()
+
+func _connect_online() -> void:
+	var parts := _addr_edit.text.strip_edges().split(":")
+	var port := Net.DEFAULT_PORT
+	if parts.size() > 1 and parts[1].is_valid_int():
+		port = parts[1].to_int()
+	if parts[0].is_empty():
+		_online_status.text = "ENTER A SERVER ADDRESS"
+		return
+	_online_status.text = "CONNECTING…"
+	Net.connect_to(parts[0], port, _name_edit.text)
+
+func _on_net_connected() -> void:
+	_show_lobby("CONNECTED — JOIN OR CREATE A CHALLENGE")
+
+func _show_lobby(status: String) -> void:
+	_online_panel.visible = false
+	_lobby_panel.visible = true
+	_online_status.text = status
+
+func _show_online_connect(status: String) -> void:
+	_online_panel.visible = true
+	_lobby_panel.visible = false
+	_online_status.text = status
+
+func _leave_online() -> void:
+	Net.leave()
+	_show_online_connect("")
+
+func _on_lobby_updated(challenge_list: Array) -> void:
+	for c in _challenge_list.get_children():
+		c.queue_free()
+	if challenge_list.is_empty():
+		_challenge_list.add_child(_label("NO OPEN CHALLENGES — CREATE ONE", 13,
+			Color(0.65, 0.67, 0.85)))
+		return
+	for ch: Dictionary in challenge_list:
+		var b := _button("JOIN  %s  —  %s" % [ch.host_name,
+			GameState.map_names.get(ch.map as GameState.MapId, "?")])
+		b.pressed.connect(func() -> void: Net.client_join_challenge(ch.id))
+		_challenge_list.add_child(b)
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
