@@ -156,7 +156,7 @@ func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
 		if collider is DuelPlayer:
 			var victim: DuelPlayer = collider
 			var dist := origin.distance_to(end_point)
-			var dmg: float = d.damage * WeaponDB.falloff(d, dist)
+			var dmg: float = d.damage * WeaponDB.falloff(d, dist) * owner_player.damage_mult
 			var headshot: bool = end_point.y > victim.global_position.y + DuelPlayer.HEAD_HEIGHT
 			if headshot:
 				dmg *= d.headshot_mult

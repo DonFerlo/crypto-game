@@ -23,6 +23,12 @@ func _ready() -> void:
 	_glacier_walls()
 	_aurora()
 	_snow_details()
+	# Pickups: overdrive dead-center in the sniper lane (crossing it is the
+	# play), health on the outpost roof, shield up the watchtower
+	add_pickup(Pickup.Type.OVERDRIVE, Vector3(0, 0, 0))
+	add_pickup(Pickup.Type.HEALTH, Vector3(0, 3.6, 20))
+	add_pickup(Pickup.Type.SHIELD, Vector3(-18, 3.4, -18))
+	add_pickup(Pickup.Type.AMMO, Vector3(-10, 0, 0))
 	_spawns_and_waypoints()
 
 func _environment() -> void:
@@ -93,7 +99,7 @@ func _cover_pass() -> void:
 		Vector3(0, 0, 8), Vector3(0, 0, 16), Vector3(0, 0, 20),
 		Vector3(0, 0, -20), Vector3(-18, 0, -18), Vector3(18, 0, 18),
 		Vector3(-14, 0, 22), Vector3(6, 0, 26), Vector3(-22, 0, 0),
-		Vector3(22, 0, 0)])
+		Vector3(22, 0, 0), Vector3(-10, 0, 0)])
 
 func _monolith() -> void:
 	# Frozen SOL monolith glowing through the ice

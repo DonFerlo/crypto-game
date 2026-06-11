@@ -33,6 +33,8 @@ var shield := 100.0
 var shield_potions := 2
 var heal_kits := 1
 var alive := true
+var damage_mult := 1.0
+var overdrive_left := 0.0
 
 # Intents (human input or bot brain writes these each frame)
 var intent_move := Vector2.ZERO  # local-space: x = strafe, y = forward
@@ -172,6 +174,10 @@ func _physics_process(delta: float) -> void:
 	if cam_pivot:
 		cam_pivot.rotation.x = look_pitch
 
+	if overdrive_left > 0.0:
+		overdrive_left -= delta
+		if overdrive_left <= 0.0:
+			damage_mult = 1.0
 	_update_consume(delta)
 	_apply_movement(delta)
 	_animate(delta)
@@ -345,12 +351,18 @@ func respawn(at: Transform3D) -> void:
 	health = max_health
 	shield = max_shield
 	alive = true
+	damage_mult = 1.0
+	overdrive_left = 0.0
 	velocity = Vector3.ZERO
 	if model:
 		model.rotation = Vector3.ZERO
 		model.position = Vector3.ZERO
 	weapons.refill_all()
 	vitals_changed.emit()
+
+func start_overdrive(duration: float) -> void:
+	damage_mult = 1.5
+	overdrive_left = duration
 
 func use_shield_potion() -> void:
 	if shield_potions <= 0 or shield >= max_shield - 0.5 or _consuming != "":

@@ -42,6 +42,7 @@ var _dmg_ring: Control
 var _dmg_events: Array[Dictionary] = []
 var _banner_label: Label
 var _streak_label: Label
+var _overdrive_label: Label
 var _death_panel: Control
 var _death_killer: Label
 var _death_count: Label
@@ -86,6 +87,11 @@ func _process(delta: float) -> void:
 		_center_msg.visible = false
 	var t := int(mm.time_left)
 	_timer_label.text = "%02d:%02d" % [floori(t / 60.0), t % 60]
+	if mm.player.overdrive_left > 0.0:
+		_overdrive_label.text = "⚡ OVERDRIVE %.1f" % mm.player.overdrive_left
+		_overdrive_label.visible = true
+	else:
+		_overdrive_label.visible = false
 	_update_ammo_state()
 	_update_vignette(delta)
 	_update_dmg_ring(delta)
@@ -258,6 +264,12 @@ func _build_kill_banner(root: Control) -> void:
 	v.add_child(_streak_label)
 	_banner_label.modulate.a = 0.0
 	_streak_label.modulate.a = 0.0
+	_overdrive_label = _label("", 20, Color(1.0, 0.2, 0.75))
+	_overdrive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_overdrive_label)
+	_overdrive_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_overdrive_label.position.y += 70
+	_overdrive_label.visible = false
 
 func _build_death_screen(root: Control) -> void:
 	var v := VBoxContainer.new()
@@ -553,6 +565,17 @@ func push_kill_feed(killer: String, victim: String, by_player: bool) -> void:
 	_kill_feed.add_child(l)
 	var tw := l.create_tween()
 	tw.tween_interval(4.0)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)
+
+func push_pickup_feed(item: String, by_player: bool, color: Color) -> void:
+	var who := "YOU" if by_player else mm.bot.display_name
+	var l := _label("%s  ◆  %s" % [who, item], 14, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kill_feed.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_interval(3.0)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
 

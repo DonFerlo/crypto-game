@@ -20,6 +20,12 @@ func _ready() -> void:
 	_signage()
 	_streetlights()
 	add_rain()
+	# Pickups: health rewards holding the rooftop, overdrive sits exposed on
+	# the center platform, shield in the alley, ammo in the open quadrant
+	add_pickup(Pickup.Type.HEALTH, Vector3(0, 4.25, -24.5))
+	add_pickup(Pickup.Type.SHIELD, Vector3(0, 0, 22))
+	add_pickup(Pickup.Type.AMMO, Vector3(14, 0, -14))
+	add_pickup(Pickup.Type.OVERDRIVE, Vector3(2.8, 1.2, 0))
 	_spawns_and_waypoints()
 
 func _environment() -> void:
@@ -138,7 +144,7 @@ func _cover_pass() -> void:
 		Vector3(-22, 0, -22), Vector3(22, 0, 22), Vector3(-22, 0, 22),
 		Vector3(22, 0, -22), Vector3(-19, 0, -21), Vector3(19, 0, -21),
 		Vector3(-16.5, 0, 8.2), Vector3(16.5, 0, -8.2), Vector3(-12, 0, -4.2),
-		Vector3(12, 0, 4.2)])
+		Vector3(12, 0, 4.2), Vector3(14, 0, -14), Vector3(0, 0, 22)])
 
 func _rooftop_walkway() -> void:
 	# Elevated catwalk hugging the north wall: high-ground route with

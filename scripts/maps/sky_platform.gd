@@ -11,6 +11,12 @@ func _ready() -> void:
 	_environment()
 	_platform()
 	_clouds()
+	# Pickups: vitals out on the bridge islands (risk the crossing), ammo on
+	# high ground, overdrive at the exposed center monument
+	add_pickup(Pickup.Type.HEALTH, Vector3(0, 0, 25))
+	add_pickup(Pickup.Type.SHIELD, Vector3(0, 0, -25))
+	add_pickup(Pickup.Type.AMMO, Vector3(11, 3.05, 0))
+	add_pickup(Pickup.Type.OVERDRIVE, Vector3(-3.4, 0, 0))
 	_spawns_and_waypoints()
 
 func _environment() -> void:
@@ -88,7 +94,8 @@ func _platform() -> void:
 	# Cargo scatter over the deck so every push has a duck spot
 	scatter_cover(dark, 909, 10, 4.0, 13.0, [
 		Vector3(-6, 0, 6), Vector3(6, 0, -6), Vector3(-8, 0, 0),
-		Vector3(8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8)], 3.2)
+		Vector3(8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8),
+		Vector3(-3.4, 0, 0)], 3.2)
 	# Extra rim cover so the rim isn't a free sniper highway
 	for i in 8:
 		var yaw := i * PI / 4 + PI / 8

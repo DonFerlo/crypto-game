@@ -5,7 +5,15 @@ extends Node3D
 
 var spawn_points: Array[Transform3D] = []
 var waypoints: Array[Vector3] = []
+var pickups: Array[Pickup] = []
 var kill_y := -25.0  # falling below this = death
+
+func add_pickup(type: Pickup.Type, pos: Vector3) -> void:
+	var p := Pickup.new()
+	p.type = type
+	add_child(p)
+	p.position = pos
+	pickups.append(p)
 
 static func mat(color: Color, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

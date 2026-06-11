@@ -18,6 +18,12 @@ func _ready() -> void:
 	_cover_pass()
 	_rocks()
 	add_embers()
+	# Pickups: health on the altar high ground, shield across the east bridge,
+	# ammo and overdrive on the jump-only islands (lava-risk rewards)
+	add_pickup(Pickup.Type.HEALTH, Vector3(0, 1.4, 2.2))
+	add_pickup(Pickup.Type.SHIELD, Vector3(26, 0, 0))
+	add_pickup(Pickup.Type.AMMO, Vector3(-26, 0, 0))
+	add_pickup(Pickup.Type.OVERDRIVE, Vector3(0, 0, 26))
 	_spawns_and_waypoints()
 
 func _environment() -> void:

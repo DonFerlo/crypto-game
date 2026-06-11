@@ -17,6 +17,12 @@ func _ready() -> void:
 	_fountain()
 	_market_stalls()
 	_palms()
+	# Pickups: vitals on the two arcade roofs (high-ground reward), ammo by
+	# the fountain, overdrive in the open lane north of the monument
+	add_pickup(Pickup.Type.HEALTH, Vector3(-20, 4.1, 0))
+	add_pickup(Pickup.Type.SHIELD, Vector3(20, 4.1, 0))
+	add_pickup(Pickup.Type.AMMO, Vector3(0, 0, 18.2))
+	add_pickup(Pickup.Type.OVERDRIVE, Vector3(0, 0, -8))
 	_spawns_and_waypoints()
 
 func _environment() -> void:
@@ -123,7 +129,8 @@ func _cover_pass() -> void:
 	scatter_cover(wood, 777, 14, 6.0, 18.0, [
 		Vector3(0, 0, 14), Vector3(-13, 0, 5), Vector3(13, 0, -5),
 		Vector3(5, 0, -13), Vector3(-10, 0, -10), Vector3(10, 0, 10),
-		Vector3(-10, 0, 10), Vector3(10, 0, -10)])
+		Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(0, 0, -8),
+		Vector3(0, 0, 18.2)])
 
 func _arcade_access() -> void:
 	# Make the covered walkway roofs a real high-ground route: stairs at the

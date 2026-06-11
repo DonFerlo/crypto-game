@@ -27,6 +27,9 @@ func _ready() -> void:
 	hud = HUD.new()
 	hud.setup(self)
 	add_child(hud)
+	for p in map.pickups:
+		p.taken.connect(func(by: DuelPlayer, t: Pickup.Type) -> void:
+			hud.push_pickup_feed(Pickup.NAMES[t], by == player, Pickup.COLORS[t]))
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	phase = Phase.COUNTDOWN
 	countdown = 3.0
@@ -45,6 +48,9 @@ func _build_map() -> void:
 		_:
 			map = NeonCity.new()
 	add_child(map)
+	# Bots contest items: pickup pads become roam targets
+	for p in map.pickups:
+		map.waypoints.append(p.position + Vector3(0, 0.2, 0))
 
 func _spawn_fighters() -> void:
 	player = DuelPlayer.new()
