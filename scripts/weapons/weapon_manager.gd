@@ -1,0 +1,181 @@
+class_name WeaponManager
+extends Node
+## Hitscan weapon handling: fire-rate, spread, recoil, reload, falloff,
+## headshots, tracers + impact FX, and ammo bookkeeping for 4 weapon slots.
+
+signal weapon_changed(index: int)
+signal ammo_changed
+signal hit_confirmed(damage: float, killed: bool, headshot: bool)
+signal fired
+
+var owner_player: DuelPlayer
+var defs: Array[Dictionary] = []
+var mags: Array[int] = []
+var reserves: Array[int] = []
+var current := 0
+
+var _cooldown := 0.0
+var _reloading := false
+var _reload_left := 0.0
+var _switch_lock := 0.0
+var _audio: AudioStreamPlayer3D
+var _reload_audio: AudioStreamPlayer3D
+
+func _ready() -> void:
+	defs = WeaponDB.all()
+	for d in defs:
+		mags.append(d.mag)
+		reserves.append(d.reserve)
+	_audio = AudioStreamPlayer3D.new()
+	_audio.max_distance = 80.0
+	_audio.unit_size = 14.0
+	add_child(_audio)
+	_reload_audio = AudioStreamPlayer3D.new()
+	_reload_audio.max_distance = 25.0
+	add_child(_reload_audio)
+
+func current_def() -> Dictionary:
+	return defs[current]
+
+func can_ads() -> bool:
+	return not _reloading
+
+func mag_ammo() -> int:
+	return mags[current]
+
+func reserve_ammo() -> int:
+	return reserves[current]
+
+func is_reloading() -> bool:
+	return _reloading
+
+func reload_progress() -> float:
+	if not _reloading:
+		return 0.0
+	return 1.0 - _reload_left / current_def().reload_time
+
+func switch_to(index: int) -> void:
+	if index == current or index < 0 or index >= defs.size():
+		return
+	current = index
+	_reloading = false
+	_switch_lock = 0.35
+	_cooldown = maxf(_cooldown, 0.15)
+	weapon_changed.emit(index)
+	ammo_changed.emit()
+
+func start_reload() -> void:
+	if _reloading or mags[current] >= defs[current].mag or reserves[current] <= 0:
+		return
+	_reloading = true
+	_reload_left = current_def().reload_time
+	if ResourceLoader.exists("res://audio/reload.wav"):
+		_reload_audio.stream = load("res://audio/reload.wav")
+		_reload_audio.play()
+
+func refill_all() -> void:
+	for i in defs.size():
+		mags[i] = defs[i].mag
+		reserves[i] = defs[i].reserve
+	_reloading = false
+	ammo_changed.emit()
+
+func _process(delta: float) -> void:
+	_cooldown = maxf(0.0, _cooldown - delta)
+	_switch_lock = maxf(0.0, _switch_lock - delta)
+	if _reloading:
+		_reload_left -= delta
+		if _reload_left <= 0.0:
+			var d := current_def()
+			var need: int = d.mag - mags[current]
+			var take: int = mini(need, reserves[current])
+			mags[current] += take
+			reserves[current] -= take
+			_reloading = false
+			ammo_changed.emit()
+
+func try_fire() -> bool:
+	if _cooldown > 0.0 or _switch_lock > 0.0 or _reloading or not owner_player.alive:
+		return false
+	if mags[current] <= 0:
+		start_reload()
+		return false
+	var d := current_def()
+	_cooldown = 60.0 / d.rpm
+	mags[current] -= 1
+	ammo_changed.emit()
+
+	var origin := owner_player.aim_origin()
+	var dir := owner_player.aim_direction()
+	var spread := _current_spread_rad(d)
+
+	for p in d.pellets:
+		var shot_dir := _apply_spread(dir, spread)
+		_trace_shot(origin, shot_dir, d)
+
+	owner_player.apply_recoil(
+		deg_to_rad(d.recoil.y) * randf_range(0.8, 1.2) * 0.25,
+		deg_to_rad(d.recoil.x) * randf_range(-1.0, 1.0) * 0.25)
+
+	if ResourceLoader.exists(d.sound):
+		_audio.stream = load(d.sound)
+		_audio.pitch_scale = randf_range(0.94, 1.06)
+		_audio.play()
+	fired.emit()
+	if mags[current] <= 0:
+		start_reload()
+	return true
+
+func _current_spread_rad(d: Dictionary) -> float:
+	var deg: float = d.ads_spread_deg if owner_player.intent_aim else d.spread_deg
+	var move_frac: float = clampf(owner_player.velocity.length() / 8.0, 0.0, 1.0)
+	deg += d.move_spread_deg * move_frac * (0.35 if owner_player.intent_aim else 1.0)
+	if not owner_player.is_on_floor():
+		deg += d.move_spread_deg * 0.8
+	return deg_to_rad(deg)
+
+func _apply_spread(dir: Vector3, spread: float) -> Vector3:
+	if spread <= 0.0001:
+		return dir
+	var basis := Basis.looking_at(dir, Vector3.UP)
+	var ang := randf() * TAU
+	var r := sqrt(randf()) * spread
+	var offset := Vector3(cos(ang) * r, sin(ang) * r, 0.0)
+	return (basis * (Vector3(0, 0, -1) + offset)).normalized()
+
+func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
+	var space := owner_player.get_world_3d().direct_space_state
+	var to := origin + dir * 300.0
+	var query := PhysicsRayQueryParameters3D.create(origin, to, 1 | 2, [owner_player.get_rid()])
+	var result := space.intersect_ray(query)
+
+	var end_point := to
+	if result:
+		end_point = result.position
+		var collider: Object = result.collider
+		if collider is DuelPlayer:
+			var victim: DuelPlayer = collider
+			var dist := origin.distance_to(end_point)
+			var dmg: float = d.damage * WeaponDB.falloff(d, dist)
+			var headshot: bool = end_point.y > victim.global_position.y + DuelPlayer.HEAD_HEIGHT
+			if headshot:
+				dmg *= d.headshot_mult
+			var was_alive := victim.alive
+			victim.take_damage(dmg, owner_player, headshot)
+			var killed := was_alive and not victim.alive
+			hit_confirmed.emit(dmg, killed, headshot)
+			FX.blood_puff(owner_player.get_tree().current_scene, end_point, headshot)
+			FX.damage_number(owner_player.get_tree().current_scene, end_point, dmg, headshot)
+			if ResourceLoader.exists("res://audio/hit.wav"):
+				FX.play_2d(owner_player, "res://audio/hit.wav")
+		else:
+			FX.impact_spark(owner_player.get_tree().current_scene, end_point, result.normal)
+
+	var muzzle := _muzzle_position(origin, dir)
+	FX.tracer(owner_player.get_tree().current_scene, muzzle, end_point, d.tracer_color)
+	FX.muzzle_flash(owner_player.get_tree().current_scene, muzzle, d.tracer_color)
+
+func _muzzle_position(origin: Vector3, dir: Vector3) -> Vector3:
+	# Approximate gun muzzle: in front of the character's chest along aim dir.
+	var chest := owner_player.chest_position()
+	return chest + dir * 0.9 + Vector3(0, 0.15, 0)

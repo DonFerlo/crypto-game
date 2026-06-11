@@ -1,0 +1,360 @@
+class_name DuelPlayer
+extends CharacterBody3D
+## Shared fighter body for human + bot. Input is fed through "intents" so a
+## networked peer can replace the bot brain later without touching movement.
+
+signal died(victim: DuelPlayer, killer: DuelPlayer)
+signal damaged(amount: float, from: DuelPlayer)
+signal vitals_changed
+signal items_changed
+
+const WALK_SPEED := 5.6
+const SPRINT_SPEED := 8.2
+const CROUCH_SPEED := 3.2
+const ADS_SPEED_MULT := 0.62
+const GROUND_ACCEL := 55.0
+const GROUND_FRICTION := 42.0
+const AIR_ACCEL := 14.0
+const JUMP_VELOCITY := 7.2
+const GRAVITY := 19.5
+const COYOTE_TIME := 0.1
+const SLIDE_IMPULSE := 10.5
+const SLIDE_FRICTION := 7.0
+const HEAD_HEIGHT := 1.32
+
+var display_name := "PLAYER"
+var is_bot := false
+var team_color := Color(0.3, 0.6, 1.0)
+
+var max_health := 100.0
+var max_shield := 100.0
+var health := 100.0
+var shield := 100.0
+var shield_potions := 2
+var heal_kits := 1
+var alive := true
+
+# Intents (human input or bot brain writes these each frame)
+var intent_move := Vector2.ZERO  # local-space: x = strafe, y = forward
+var intent_jump := false
+var intent_sprint := false
+var intent_crouch := false
+var intent_aim := false
+
+var look_yaw := 0.0
+var look_pitch := 0.0
+var mouse_sensitivity := 0.0024
+
+var _coyote := 0.0
+var _sliding := false
+var _slide_dir := Vector3.ZERO
+var _consume_timer := 0.0
+var _consuming := ""  # "", "shield", "heal"
+var arena: Node3D = null
+
+var weapons: WeaponManager
+var model: Node3D
+var cam_pivot: Node3D
+var spring: SpringArm3D
+var camera: Camera3D
+var _base_fov := 75.0
+var _collider: CollisionShape3D
+var _capsule: CapsuleShape3D
+
+func _ready() -> void:
+	_build_body()
+	weapons = WeaponManager.new()
+	weapons.owner_player = self
+	add_child(weapons)
+	if not is_bot:
+		_build_camera()
+	floor_snap_length = 0.4
+
+func _build_body() -> void:
+	_collider = CollisionShape3D.new()
+	_capsule = CapsuleShape3D.new()
+	_capsule.radius = 0.42
+	_capsule.height = 1.55
+	_collider.shape = _capsule
+	_collider.position = Vector3(0, 0.78, 0)
+	add_child(_collider)
+	collision_layer = 2
+	collision_mask = 1 | 2
+
+func _build_camera() -> void:
+	cam_pivot = Node3D.new()
+	cam_pivot.name = "CamPivot"
+	cam_pivot.position = Vector3(0, 1.45, 0)
+	add_child(cam_pivot)
+	spring = SpringArm3D.new()
+	spring.spring_length = 2.6
+	spring.position = Vector3(0.55, 0.1, 0)
+	spring.collision_mask = 1
+	spring.margin = 0.12
+	cam_pivot.add_child(spring)
+	camera = Camera3D.new()
+	camera.fov = _base_fov
+	camera.near = 0.05
+	spring.add_child(camera)
+	camera.position = Vector3(0, 0, 0)
+	camera.current = true
+
+var gun_mount: Node3D
+
+func set_character_model(m: Node3D) -> void:
+	if model:
+		model.queue_free()
+	model = m
+	add_child(model)
+	gun_mount = Node3D.new()
+	gun_mount.name = "GunMount"
+	gun_mount.position = Vector3(0.12, 0.86, -0.48)
+	model.add_child(gun_mount)
+	_refresh_gun()
+	weapons.weapon_changed.connect(func(_i: int) -> void: _refresh_gun())
+	weapons.fired.connect(_gun_kick)
+
+func _refresh_gun() -> void:
+	for c in gun_mount.get_children():
+		c.queue_free()
+	gun_mount.add_child(CharacterFactory.gun(weapons.current_def()))
+
+func _gun_kick() -> void:
+	if not gun_mount:
+		return
+	gun_mount.position.z = -0.40
+	var tw := gun_mount.create_tween()
+	tw.tween_property(gun_mount, "position:z", -0.48, 0.09)
+
+func eye_position() -> Vector3:
+	return global_position + Vector3(0, 1.42, 0)
+
+func head_position() -> Vector3:
+	return global_position + Vector3(0, HEAD_HEIGHT, 0)
+
+func chest_position() -> Vector3:
+	return global_position + Vector3(0, 0.95, 0)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_bot or not alive:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var sens := mouse_sensitivity * (0.45 if intent_aim else 1.0)
+		look_yaw -= event.relative.x * sens
+		look_pitch = clampf(look_pitch - event.relative.y * sens, -1.35, 1.35)
+
+func _gather_human_intents() -> void:
+	intent_move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	intent_sprint = Input.is_action_pressed("sprint")
+	intent_crouch = Input.is_action_pressed("crouch")
+	intent_aim = Input.is_action_pressed("aim") and weapons.can_ads()
+	if Input.is_action_just_pressed("jump"):
+		intent_jump = true
+	if Input.is_action_just_pressed("reload"):
+		weapons.start_reload()
+	for i in 4:
+		if Input.is_action_just_pressed("slot_%d" % (i + 1)):
+			weapons.switch_to(i)
+	if Input.is_action_pressed("fire"):
+		weapons.try_fire()
+	if Input.is_action_just_pressed("use_shield"):
+		use_shield_potion()
+	if Input.is_action_just_pressed("use_heal"):
+		use_heal_kit()
+
+func _physics_process(delta: float) -> void:
+	if not alive:
+		return
+	if not is_bot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_gather_human_intents()
+
+	rotation.y = look_yaw
+	if cam_pivot:
+		cam_pivot.rotation.x = look_pitch
+
+	_update_consume(delta)
+	_apply_movement(delta)
+	_animate(delta)
+	if not is_bot:
+		_update_camera_feel(delta)
+	intent_jump = false
+
+	if global_position.y < -25.0:
+		die(null)
+
+func _apply_movement(delta: float) -> void:
+	var on_floor := is_on_floor()
+	_coyote = COYOTE_TIME if on_floor else maxf(0.0, _coyote - delta)
+
+	if not on_floor:
+		velocity.y -= GRAVITY * delta
+
+	# Slide: sprint + crouch while grounded and moving
+	if intent_crouch and intent_sprint and on_floor and not _sliding \
+			and intent_move.length() > 0.3 and _horizontal_speed() > WALK_SPEED * 0.9:
+		_sliding = true
+		_slide_dir = _wish_dir()
+		var v := _slide_dir * SLIDE_IMPULSE
+		velocity.x = v.x
+		velocity.z = v.z
+	if _sliding:
+		if not intent_crouch or _horizontal_speed() < 2.0 or not on_floor:
+			_sliding = false
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, SLIDE_FRICTION * delta)
+			velocity.z = move_toward(velocity.z, 0.0, SLIDE_FRICTION * delta)
+
+	_set_crouch(intent_crouch or _sliding)
+
+	if not _sliding:
+		var speed := WALK_SPEED
+		if intent_crouch:
+			speed = CROUCH_SPEED
+		elif intent_sprint and intent_move.y < -0.1 and not intent_aim:
+			speed = SPRINT_SPEED
+		if intent_aim:
+			speed *= ADS_SPEED_MULT
+		if _consuming != "":
+			speed *= 0.5
+
+		var wish := _wish_dir()
+		var target := wish * speed
+		var accel := GROUND_ACCEL if on_floor else AIR_ACCEL
+		if wish == Vector3.ZERO and on_floor:
+			accel = GROUND_FRICTION
+		velocity.x = move_toward(velocity.x, target.x, accel * delta)
+		velocity.z = move_toward(velocity.z, target.z, accel * delta)
+
+	if intent_jump and _coyote > 0.0:
+		velocity.y = JUMP_VELOCITY
+		_coyote = 0.0
+		_sliding = false
+
+	move_and_slide()
+
+func _wish_dir() -> Vector3:
+	var f := -global_transform.basis.z
+	var r := global_transform.basis.x
+	f.y = 0.0
+	r.y = 0.0
+	if intent_move == Vector2.ZERO:
+		return Vector3.ZERO
+	return (r.normalized() * intent_move.x + f.normalized() * -intent_move.y).normalized()
+
+func _horizontal_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+func _set_crouch(crouched: bool) -> void:
+	var target_h := 1.0 if crouched else 1.55
+	_capsule.height = lerpf(_capsule.height, target_h, 0.25)
+	_collider.position.y = _capsule.height * 0.5
+	if model:
+		model.scale.y = lerpf(model.scale.y, 0.72 if crouched else 1.0, 0.2)
+
+func _animate(delta: float) -> void:
+	if not model:
+		return
+	var sp := _horizontal_speed()
+	var bob := sin(Time.get_ticks_msec() * 0.012) * clampf(sp / SPRINT_SPEED, 0.0, 1.0)
+	model.position.y = absf(bob) * 0.07
+	model.rotation.z = lerpf(model.rotation.z, -intent_move.x * 0.07, 10.0 * delta)
+	model.rotation.x = lerpf(model.rotation.x, intent_move.y * 0.05, 10.0 * delta)
+
+func _update_camera_feel(delta: float) -> void:
+	var target_fov := _base_fov
+	if intent_aim:
+		target_fov = weapons.current_def().ads_fov
+	elif _horizontal_speed() > WALK_SPEED + 0.5:
+		target_fov = _base_fov + 7.0
+	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
+	var target_x := 0.55 if not intent_aim else 0.42
+	spring.position.x = lerpf(spring.position.x, target_x, 10.0 * delta)
+	var target_len := 2.6 if not intent_aim else 1.4
+	spring.spring_length = lerpf(spring.spring_length, target_len, 10.0 * delta)
+
+func apply_recoil(pitch_kick: float, yaw_kick: float) -> void:
+	look_pitch = clampf(look_pitch + pitch_kick, -1.35, 1.35)
+	look_yaw += yaw_kick
+
+func aim_origin() -> Vector3:
+	if camera:
+		return camera.global_position
+	return eye_position()
+
+func aim_direction() -> Vector3:
+	if camera:
+		return -camera.global_transform.basis.z
+	var dir := -global_transform.basis.z
+	dir = dir.rotated(global_transform.basis.x.normalized(), look_pitch)
+	return dir.normalized()
+
+# --- Health / items -------------------------------------------------------
+
+func take_damage(amount: float, from: DuelPlayer, headshot := false) -> void:
+	if not alive:
+		return
+	var remaining := amount
+	if shield > 0.0:
+		var absorbed: float = minf(shield, remaining)
+		shield -= absorbed
+		remaining -= absorbed
+	health -= remaining
+	_consuming = ""
+	_consume_timer = 0.0
+	vitals_changed.emit()
+	damaged.emit(amount, from)
+	if health <= 0.0:
+		health = 0.0
+		die(from)
+
+func die(killer: DuelPlayer) -> void:
+	if not alive:
+		return
+	alive = false
+	velocity = Vector3.ZERO
+	if model:
+		model.rotation.x = -PI / 2
+		model.position.y = 0.3
+	died.emit(self, killer)
+
+func respawn(at: Transform3D) -> void:
+	global_transform = at
+	look_yaw = at.basis.get_euler().y
+	look_pitch = 0.0
+	health = max_health
+	shield = max_shield
+	alive = true
+	velocity = Vector3.ZERO
+	if model:
+		model.rotation = Vector3.ZERO
+		model.position = Vector3.ZERO
+	weapons.refill_all()
+	vitals_changed.emit()
+
+func use_shield_potion() -> void:
+	if shield_potions <= 0 or shield >= max_shield - 0.5 or _consuming != "":
+		return
+	shield_potions -= 1
+	_consuming = "shield"
+	_consume_timer = 1.6
+	items_changed.emit()
+
+func use_heal_kit() -> void:
+	if heal_kits <= 0 or health >= max_health - 0.5 or _consuming != "":
+		return
+	heal_kits -= 1
+	_consuming = "heal"
+	_consume_timer = 2.2
+	items_changed.emit()
+
+func _update_consume(delta: float) -> void:
+	if _consuming == "":
+		return
+	_consume_timer -= delta
+	if _consuming == "shield":
+		shield = minf(max_shield, shield + 50.0 * delta / 1.6)
+	else:
+		health = minf(max_health, health + 75.0 * delta / 2.2)
+	vitals_changed.emit()
+	if _consume_timer <= 0.0:
+		_consuming = ""
