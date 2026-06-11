@@ -22,6 +22,10 @@ var _burst_pause := 0.0
 var _jump_timer := 0.0
 var _react_timer := 0.0
 var _had_los := false
+var _last_pos := Vector3.ZERO
+var _stuck_time := 0.0
+var _avoid_sign := 1.0
+var _weapon_timer := 0.0
 
 func setup(player: DuelPlayer, enemy: DuelPlayer, points: Array[Vector3], diff: float) -> void:
 	me = player
@@ -36,12 +40,18 @@ func _physics_process(delta: float) -> void:
 		me.intent_move = Vector2.ZERO
 		return
 
+	_update_stuck(delta)
 	var los := _has_los()
 	if los and not _had_los:
 		_react_timer = lerpf(0.55, 0.18, difficulty)
 	_had_los = los
 	_react_timer = maxf(0.0, _react_timer - delta)
 
+	_think(delta)
+	_apply_edge_guard()
+
+func _think(delta: float) -> void:
+	var los := _had_los
 	match _state:
 		State.HUNT:
 			if los and _react_timer <= 0.0:
@@ -62,6 +72,25 @@ func _physics_process(delta: float) -> void:
 			_do_recover(delta)
 			if me.health + me.shield > 80.0 or (me.shield_potions == 0 and me.heal_kits == 0):
 				_state = State.HUNT
+
+func _apply_edge_guard() -> void:
+	# Don't strafe/walk off ledges: probe the ground ahead of the intended move.
+	if me.intent_move.length() < 0.1 or not me.is_on_floor():
+		return
+	var world_dir := me.global_transform.basis * Vector3(me.intent_move.x, 0, me.intent_move.y)
+	world_dir.y = 0.0
+	if world_dir.length() < 0.01:
+		return
+	world_dir = world_dir.normalized()
+	var space := me.get_world_3d().direct_space_state
+	var ahead := me.global_position + world_dir * 1.4 + Vector3.UP * 0.3
+	var q := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 4.0, 1)
+	if space.intersect_ray(q):
+		return
+	# Cliff ahead: reverse the move and flip strafe preference
+	me.intent_move = -me.intent_move
+	me.intent_jump = false
+	_strafe_dir = -_strafe_dir
 
 func _has_los() -> bool:
 	var space := me.get_world_3d().direct_space_state
@@ -103,7 +132,10 @@ func _do_combat(delta: float) -> void:
 		randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * _aim_error * 2.0
 	_face_point(aim_point, delta, lerpf(5.0, 12.0, difficulty))
 
-	_pick_weapon(dist)
+	_weapon_timer -= delta
+	if _weapon_timer <= 0.0:
+		_weapon_timer = randf_range(2.5, 5.0)
+		_pick_weapon(dist)
 	_burst_pause -= delta
 	if _burst_pause <= 0.0:
 		if _burst_left > 0:
@@ -156,15 +188,53 @@ func _face_point(point: Vector3, delta: float, speed: float) -> void:
 	me.look_yaw = lerp_angle(me.look_yaw, target_yaw, clampf(speed * delta, 0, 1))
 	me.look_pitch = lerpf(me.look_pitch, clampf(target_pitch, -1.3, 1.3), clampf(speed * delta, 0, 1))
 
+func _update_stuck(delta: float) -> void:
+	# Stuck against geometry: barely moving while trying to move somewhere.
+	var horiz_moved := Vector2(me.global_position.x - _last_pos.x,
+		me.global_position.z - _last_pos.z).length()
+	if me.intent_move.length() > 0.3 and horiz_moved < 0.02:
+		_stuck_time += delta
+	else:
+		_stuck_time = 0.0
+	_last_pos = me.global_position
+	if _stuck_time > 0.4:
+		me.intent_jump = true  # try hopping over low cover
+	if _stuck_time > 1.2:
+		# Give up on this goal: random waypoint + flip avoidance side
+		_avoid_sign = -_avoid_sign
+		if not waypoints.is_empty():
+			_goal = waypoints[randi() % waypoints.size()]
+		_goal_timer = randf_range(2.0, 4.0)
+		_stuck_time = 0.0
+
 func _move_toward(point: Vector3, sprint: bool, _delta: float) -> void:
 	var to := point - me.global_position
 	to.y = 0.0
 	if to.length() < 0.5:
 		me.intent_move = Vector2.ZERO
 		return
-	var local := me.global_transform.basis.inverse() * to.normalized()
+	var dir := to.normalized()
+	dir = _steer_around_obstacles(dir)
+	var local := me.global_transform.basis.inverse() * dir
 	me.intent_move = Vector2(local.x, local.z).normalized()
 	me.intent_sprint = sprint
+
+func _steer_around_obstacles(dir: Vector3) -> Vector3:
+	# Probe ahead at chest height; if blocked, deflect sideways.
+	var space := me.get_world_3d().direct_space_state
+	var from := me.chest_position()
+	var probe := PhysicsRayQueryParameters3D.create(
+		from, from + dir * 1.6, 1, [me.get_rid()])
+	if not space.intersect_ray(probe):
+		return dir
+	for angle in [50.0, 90.0, 130.0]:
+		for s in [_avoid_sign, -_avoid_sign]:
+			var d := dir.rotated(Vector3.UP, deg_to_rad(angle * s))
+			var q := PhysicsRayQueryParameters3D.create(
+				from, from + d * 1.6, 1, [me.get_rid()])
+			if not space.intersect_ray(q):
+				return d
+	return dir
 
 func _maybe_jump(delta: float) -> void:
 	_jump_timer -= delta
@@ -177,7 +247,9 @@ func _pick_goal_near(around: Vector3) -> void:
 	_goal_timer = randf_range(2.0, 4.0)
 	var best := around
 	var best_score := -INF
-	for wp in waypoints:
+	var candidates: Array[Vector3] = waypoints.duplicate()
+	candidates.append(around)
+	for wp: Vector3 in candidates:
 		var score := -wp.distance_to(around) - wp.distance_to(me.global_position) * 0.5 \
 				+ randf() * 8.0
 		if score > best_score:
