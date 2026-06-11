@@ -131,13 +131,15 @@ func _build_ui() -> void:
 	v.add_child(_spacer(20))
 
 	v.add_child(_label("SELECT MAP", 18, Color(0.8, 0.8, 1.0)))
-	var maps := HBoxContainer.new()
-	maps.add_theme_constant_override("separation", 10)
+	var maps := GridContainer.new()
+	maps.columns = 3
+	maps.add_theme_constant_override("h_separation", 10)
+	maps.add_theme_constant_override("v_separation", 10)
 	v.add_child(maps)
-	for map_id in [GameState.MapId.NEON_CITY, GameState.MapId.SKY_PLATFORM]:
+	for map_id: GameState.MapId in GameState.map_names.keys():
 		var b := _button("%s\n%s" % [GameState.map_names[map_id], GameState.map_taglines[map_id]])
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(220, 70)
+		b.custom_minimum_size = Vector2(215, 64)
 		b.pressed.connect(_select_map.bind(map_id))
 		maps.add_child(b)
 		_map_buttons.append(b)

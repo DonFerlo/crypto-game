@@ -34,6 +34,12 @@ func _build_map() -> void:
 	match GameState.selected_map:
 		GameState.MapId.SKY_PLATFORM:
 			map = SkyPlatform.new()
+		GameState.MapId.SOLAR_COURTYARD:
+			map = SolarCourtyard.new()
+		GameState.MapId.ICY_OUTPOST:
+			map = IcyOutpost.new()
+		GameState.MapId.LAVA_PIT:
+			map = LavaPit.new()
 		_:
 			map = NeonCity.new()
 	add_child(map)
@@ -43,6 +49,7 @@ func _spawn_fighters() -> void:
 	player.name = "Player"
 	player.display_name = "YOU"
 	player.team_color = Color(0.25, 0.55, 1.0)
+	player.arena = map
 	add_child(player)
 	player.set_character_model(CharacterFactory.penguin())
 	player.respawn(map.spawn_points[0])
@@ -52,6 +59,7 @@ func _spawn_fighters() -> void:
 	bot.is_bot = true
 	bot.display_name = "KEK_SNIPER"
 	bot.team_color = Color(1.0, 0.3, 0.25)
+	bot.arena = map
 	add_child(bot)
 	bot.set_character_model(CharacterFactory.frog())
 	bot.respawn(map.spawn_points[1])

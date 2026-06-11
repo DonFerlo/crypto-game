@@ -26,6 +26,21 @@ func _process(delta: float) -> void:
 			wait = 5.0
 		3:
 			_shoot("/tmp/dv_sky.png")
+			GameState.selected_map = GameState.MapId.SOLAR_COURTYARD
+			_show("res://scenes/match.tscn")
+			wait = 5.0
+		4:
+			_shoot("/tmp/dv_solar.png")
+			GameState.selected_map = GameState.MapId.ICY_OUTPOST
+			_show("res://scenes/match.tscn")
+			wait = 5.0
+		5:
+			_shoot("/tmp/dv_icy.png")
+			GameState.selected_map = GameState.MapId.LAVA_PIT
+			_show("res://scenes/match.tscn")
+			wait = 5.0
+		6:
+			_shoot("/tmp/dv_lava.png")
 			get_tree().quit()
 	step += 1
 

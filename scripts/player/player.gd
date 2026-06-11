@@ -50,7 +50,7 @@ var _sliding := false
 var _slide_dir := Vector3.ZERO
 var _consume_timer := 0.0
 var _consuming := ""  # "", "shield", "heal"
-var arena: Node3D = null
+var arena: MapBase = null
 
 var weapons: WeaponManager
 var model: Node3D
@@ -179,7 +179,8 @@ func _physics_process(delta: float) -> void:
 		_update_camera_feel(delta)
 	intent_jump = false
 
-	if global_position.y < -25.0:
+	var kill_y := arena.kill_y if arena else -25.0
+	if global_position.y < kill_y:
 		die(null)
 
 func _apply_movement(delta: float) -> void:
@@ -251,13 +252,30 @@ func _set_crouch(crouched: bool) -> void:
 	if model:
 		model.scale.y = lerpf(model.scale.y, 0.72 if crouched else 1.0, 0.2)
 
+var _walk_phase := 0.0
+var _leg_l: Node3D
+var _leg_r: Node3D
+
 func _animate(delta: float) -> void:
 	if not model:
 		return
+	if not _leg_l:
+		_leg_l = model.get_node_or_null("LegL")
+		_leg_r = model.get_node_or_null("LegR")
 	var sp := _horizontal_speed()
-	var bob := sin(Time.get_ticks_msec() * 0.012) * clampf(sp / SPRINT_SPEED, 0.0, 1.0)
-	model.position.y = absf(bob) * 0.07
-	model.rotation.z = lerpf(model.rotation.z, -intent_move.x * 0.07, 10.0 * delta)
+	var move_frac := clampf(sp / SPRINT_SPEED, 0.0, 1.0)
+	_walk_phase += sp * delta * 2.6
+	# Leg swing from the hips, only while grounded and moving
+	var swing := sin(_walk_phase) * 0.85 * move_frac
+	if not is_on_floor():
+		swing = 0.45  # legs tucked mid-air
+	if _leg_l and _leg_r:
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, swing, 18.0 * delta)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x,
+			-swing if is_on_floor() else swing, 18.0 * delta)
+	var bob := absf(sin(_walk_phase)) * move_frac
+	model.position.y = bob * 0.06
+	model.rotation.z = lerpf(model.rotation.z, -intent_move.x * 0.08, 10.0 * delta)
 	model.rotation.x = lerpf(model.rotation.x, intent_move.y * 0.05, 10.0 * delta)
 
 func _update_camera_feel(delta: float) -> void:
@@ -313,8 +331,11 @@ func die(killer: DuelPlayer) -> void:
 	alive = false
 	velocity = Vector3.ZERO
 	if model:
-		model.rotation.x = -PI / 2
-		model.position.y = 0.3
+		var tw := model.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(model, "rotation:x", -PI / 2, 0.3) \
+			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(model, "position:y", 0.25, 0.3)
 	died.emit(self, killer)
 
 func respawn(at: Transform3D) -> void:

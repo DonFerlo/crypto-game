@@ -13,8 +13,15 @@ var done := false
 
 func _ready() -> void:
 	Engine.max_fps = 0
-	if OS.get_environment("DUELVERSE_MAP") == "sky":
-		GameState.selected_map = GameState.MapId.SKY_PLATFORM
+	match OS.get_environment("DUELVERSE_MAP"):
+		"sky":
+			GameState.selected_map = GameState.MapId.SKY_PLATFORM
+		"solar":
+			GameState.selected_map = GameState.MapId.SOLAR_COURTYARD
+		"icy":
+			GameState.selected_map = GameState.MapId.ICY_OUTPOST
+		"lava":
+			GameState.selected_map = GameState.MapId.LAVA_PIT
 	var scene: PackedScene = load("res://scenes/match.tscn")
 	mm = scene.instantiate()
 	add_child(mm)

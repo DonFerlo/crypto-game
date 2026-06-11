@@ -14,6 +14,8 @@ func _ready() -> void:
 	_skyline()
 	_arena_cover()
 	_signage()
+	_streetlights()
+	add_rain()
 	_spawns_and_waypoints()
 
 func _environment() -> void:
@@ -29,8 +31,8 @@ func _environment() -> void:
 	setup_environment(env, Color(0.65, 0.55, 1.0), 0.6)
 
 func _ground() -> void:
-	# Wet asphalt: low roughness so neon reflects
-	var asphalt := mat(Color(0.05, 0.05, 0.09), 0.25, 0.1)
+	# Wet asphalt: mirror-low roughness so SSR reflects every neon sign
+	var asphalt := bumpy_mat(Color(0.045, 0.045, 0.085), 0.12, 0.25, 0.25, 10.0)
 	solid_box(Vector3(56, 1, 56), Vector3(0, -0.5, 0), asphalt)
 	# Glowing street grid lines
 	for i in range(-2, 3):
@@ -45,22 +47,30 @@ func _ground() -> void:
 		deco_box(Vector3(57, 0.12, 0.12), offset + Vector3(0, 8.0, 0), glow(MAGENTA, 2.0), yaw)
 
 func _skyline() -> void:
-	# Towers outside the playable area with emissive window strips
+	# Towers outside the playable area, faces covered in lit window grids
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1337
-	var tower := mat(Color(0.03, 0.03, 0.07), 0.7)
-	for i in 26:
-		var ang := TAU * i / 26.0 + rng.randf_range(-0.08, 0.08)
-		var dist := rng.randf_range(38.0, 70.0)
+	for i in 30:
+		var ang := TAU * i / 30.0 + rng.randf_range(-0.08, 0.08)
+		var dist := rng.randf_range(36.0, 72.0)
 		var pos := Vector3(cos(ang) * dist, 0, sin(ang) * dist)
-		var h := rng.randf_range(14.0, 42.0)
-		var w := rng.randf_range(5.0, 11.0)
-		deco_box(Vector3(w, h, w), pos + Vector3(0, h / 2, 0), tower)
-		# Window strips
-		var c := [PURPLE, MAGENTA, CYAN][rng.randi_range(0, 2)] as Color
-		for s in rng.randi_range(2, 4):
-			var sy := rng.randf_range(2.0, h - 2.0)
-			deco_box(Vector3(w + 0.1, 0.3, w + 0.1), pos + Vector3(0, sy, 0), glow(c, 1.8))
+		var h := rng.randf_range(16.0, 48.0)
+		var w := rng.randf_range(5.0, 12.0)
+		var c := [PURPLE, MAGENTA, CYAN, Color(1.0, 0.75, 0.3)][rng.randi_range(0, 3)] as Color
+		var wm := window_mat(c, Vector2(roundf(w * 0.8), roundf(h * 0.7)),
+			rng.randf_range(0.3, 0.55), float(i) * 3.7)
+		deco_box(Vector3(w, h, w), pos + Vector3(0, h / 2, 0), wm)
+		# Rooftop neon crown + aircraft beacon on the tallest
+		if h > 34.0:
+			deco_box(Vector3(w + 0.3, 0.25, w + 0.3),
+				pos + Vector3(0, h + 0.1, 0), glow(c, 2.5))
+		# A few holographic billboards floating on tower faces
+		if i % 6 == 0:
+			var board := neon_sign(["SOL", "◎", "DUEL", "EARN"][rng.randi_range(0, 3)],
+				pos + Vector3(0, h * 0.7, 0)
+				- Vector3(cos(ang), 0, sin(ang)) * (w * 0.5 + 0.4),
+				c, 300, atan2(-cos(ang), -sin(ang)))
+			flicker(board)
 
 func _arena_cover() -> void:
 	var container := mat(Color(0.06, 0.07, 0.12), 0.55, 0.3)
@@ -96,11 +106,25 @@ func _ramp(pos: Vector3, yaw: float) -> void:
 		solid_box(Vector3(2.4, 0.5, 1.0),
 			pos + Vector3(0, 0.25 + i * 0.5, -i * 0.9).rotated(Vector3.UP, yaw), m, yaw)
 
+func _streetlights() -> void:
+	var pole := mat(Color(0.05, 0.05, 0.08), 0.4, 0.7)
+	for p in [Vector3(-11, 0, 0), Vector3(11, 0, 0), Vector3(0, 0, -11), Vector3(0, 0, 11),
+			Vector3(-22, 0, 11), Vector3(22, 0, -11)]:
+		solid_box(Vector3(0.22, 4.6, 0.22), p + Vector3(0, 2.3, 0), pole)
+		deco_box(Vector3(0.5, 0.12, 0.5), p + Vector3(0, 4.7, 0), glow(Color(0.85, 0.9, 1.0), 2.0))
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.8, 0.85, 1.0)
+		l.light_energy = 1.6
+		l.omni_range = 9.0
+		add_child(l)
+		l.position = p + Vector3(0, 4.4, 0)
+
 func _signage() -> void:
-	neon_sign("DUELVERSE", Vector3(0, 14, -27.4), MAGENTA, 320)
+	var dv := neon_sign("DUELVERSE", Vector3(0, 14, -27.4), MAGENTA, 320)
+	flicker(dv)
 	neon_sign("SOL", Vector3(0, 5.5, 1.45), SOLANA_GREEN, 260)
 	neon_sign("SOL", Vector3(0, 5.5, -1.45), SOLANA_GREEN, 260, PI)
-	neon_sign("ネオン", Vector3(-27.4, 10, 6), CYAN, 240, PI / 2)
+	flicker(neon_sign("ネオン", Vector3(-27.4, 10, 6), CYAN, 240, PI / 2))
 	neon_sign("デュエル", Vector3(27.4, 12, -6), PURPLE, 240, -PI / 2)
 	neon_sign("PLAY TO EARN", Vector3(0, 9, 27.4), CYAN, 200, PI)
 	# Floating point lights for atmosphere

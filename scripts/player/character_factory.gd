@@ -50,6 +50,17 @@ static func _add(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material,
 	parent.add_child(mi)
 	return mi
 
+static func _leg(root: Node3D, x: float, leg_mat: Material, shoe_mat: Material,
+		thick := 0.09) -> void:
+	# Hip-pivoted leg so the walk cycle swings naturally from the hip.
+	var pivot := Node3D.new()
+	pivot.name = "LegL" if x < 0 else "LegR"
+	pivot.position = Vector3(x, 0.30, 0)
+	root.add_child(pivot)
+	var leg := _cyl(pivot, thick, 0.28, Vector3(0, -0.16, 0), leg_mat)
+	leg.name = "Limb"
+	_box(pivot, Vector3(0.18, 0.10, 0.30), Vector3(0, -0.25, -0.05), shoe_mat)
+
 # --- Characters -----------------------------------------------------------
 
 static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
@@ -98,11 +109,9 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	var ra := _cyl(root, 0.085, 0.5, Vector3(0.30, 0.78, -0.28), hoodie)
 	ra.rotation.x = -PI / 2.2
 	ra.rotation.z = -0.25
-	# Legs + sneakers
-	_cyl(root, 0.09, 0.28, Vector3(-0.15, 0.14, 0), dark)
-	_cyl(root, 0.09, 0.28, Vector3(0.15, 0.14, 0), dark)
-	_box(root, Vector3(0.18, 0.10, 0.30), Vector3(-0.15, 0.05, -0.05), white)
-	_box(root, Vector3(0.18, 0.10, 0.30), Vector3(0.15, 0.05, -0.05), white)
+	# Legs + sneakers (hip-pivoted for walk cycle)
+	_leg(root, -0.15, dark, white)
+	_leg(root, 0.15, dark, white)
 	# Tail flap
 	_sphere(root, 0.12, Vector3(0, 0.45, 0.38), dark, Vector3(1.0, 0.6, 0.8))
 	return root
@@ -146,11 +155,9 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	var ra := _cyl(root, 0.085, 0.5, Vector3(0.30, 0.78, -0.28), hoodie)
 	ra.rotation.x = -PI / 2.2
 	ra.rotation.z = -0.25
-	# Legs (cargo pants) + sneakers
-	_cyl(root, 0.10, 0.28, Vector3(-0.15, 0.14, 0), green_dark)
-	_cyl(root, 0.10, 0.28, Vector3(0.15, 0.14, 0), green_dark)
-	_box(root, Vector3(0.18, 0.10, 0.30), Vector3(-0.15, 0.05, -0.05), black)
-	_box(root, Vector3(0.18, 0.10, 0.30), Vector3(0.15, 0.05, -0.05), black)
+	# Legs (cargo pants) + sneakers (hip-pivoted for walk cycle)
+	_leg(root, -0.15, green_dark, black, 0.10)
+	_leg(root, 0.15, green_dark, black, 0.10)
 	return root
 
 # --- Guns -----------------------------------------------------------------

@@ -5,6 +5,7 @@ extends Node3D
 
 var spawn_points: Array[Transform3D] = []
 var waypoints: Array[Vector3] = []
+var kill_y := -25.0  # falling below this = death
 
 static func mat(color: Color, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -77,6 +78,20 @@ func setup_environment(env: Environment, sun_color := Color(0.8, 0.85, 1.0),
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
 	env.glow_bloom = 0.15
+	# Screen-space depth: reflections on glossy floors, contact shadows in corners
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
+	env.ssao_enabled = true
+	env.ssao_intensity = 2.2
+	env.ssao_radius = 1.5
+	env.ssil_enabled = true
+	env.ssil_intensity = 1.2
+	# Filmic punch
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.18
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -85,5 +100,102 @@ func setup_environment(env: Environment, sun_color := Color(0.8, 0.85, 1.0),
 		sun.light_color = sun_color
 		sun.light_energy = sun_energy
 		sun.shadow_enabled = true
+		sun.shadow_bias = 0.03
 		add_child(sun)
 		sun.look_at_from_position(Vector3.ZERO - sun_angle * 30.0, Vector3.ZERO, Vector3.UP)
+
+static var _noise_tex: NoiseTexture2D
+
+static func noise_texture() -> NoiseTexture2D:
+	if not _noise_tex:
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		noise.frequency = 0.012
+		noise.fractal_octaves = 4
+		_noise_tex = NoiseTexture2D.new()
+		_noise_tex.noise = noise
+		_noise_tex.seamless = true
+		_noise_tex.width = 256
+		_noise_tex.height = 256
+	return _noise_tex
+
+static func bumpy_mat(color: Color, rough := 0.8, metal := 0.0,
+		normal_strength := 0.6, uv_scale := 4.0) -> StandardMaterial3D:
+	var m := mat(color, rough, metal)
+	m.normal_enabled = true
+	var nt := NoiseTexture2D.new()
+	nt.noise = noise_texture().noise
+	nt.as_normal_map = true
+	nt.bump_strength = normal_strength * 8.0
+	nt.seamless = true
+	nt.width = 256
+	nt.height = 256
+	m.normal_texture = nt
+	m.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	return m
+
+func window_mat(color: Color, grid := Vector2(6, 14), lit_ratio := 0.45,
+		seed_val := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/windows.gdshader")
+	m.set_shader_parameter("window_color", color)
+	m.set_shader_parameter("grid", grid)
+	m.set_shader_parameter("lit_ratio", lit_ratio)
+	m.set_shader_parameter("seed", seed_val)
+	return m
+
+func flicker(label: Label3D) -> void:
+	# Neon-sign flicker: random dips in modulate alpha, loops forever.
+	var tw := label.create_tween().set_loops()
+	tw.tween_property(label, "modulate:a", 0.55, 0.06).set_delay(randf_range(1.2, 3.5))
+	tw.tween_property(label, "modulate:a", 1.0, 0.05)
+	tw.tween_property(label, "modulate:a", 0.7, 0.04).set_delay(randf_range(0.1, 0.4))
+	tw.tween_property(label, "modulate:a", 1.0, 0.06)
+
+func add_rain(area_size := 56.0, height := 16.0, amount := 700) -> void:
+	var parts := GPUParticles3D.new()
+	parts.amount = amount
+	parts.lifetime = 0.9
+	parts.preprocess = 1.0
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(area_size / 2, 0.5, area_size / 2)
+	pm.direction = Vector3(0, -1, 0)
+	pm.initial_velocity_min = 18.0
+	pm.initial_velocity_max = 22.0
+	pm.gravity = Vector3.ZERO
+	pm.spread = 0.0
+	parts.process_material = pm
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.012, 0.45, 0.012)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.6, 0.7, 1.0, 0.35)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	streak.material = sm
+	parts.draw_pass_1 = streak
+	add_child(parts)
+	parts.position = Vector3(0, height, 0)
+
+func add_embers(area_size := 50.0, color := Color(1.0, 0.5, 0.1)) -> void:
+	var parts := GPUParticles3D.new()
+	parts.amount = 120
+	parts.lifetime = 4.0
+	parts.preprocess = 2.0
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(area_size / 2, 0.5, area_size / 2)
+	pm.direction = Vector3(0, 1, 0)
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 2.2
+	pm.gravity = Vector3(0, 0.4, 0)
+	pm.spread = 25.0
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	parts.process_material = pm
+	var spark := BoxMesh.new()
+	spark.size = Vector3(0.05, 0.05, 0.05)
+	spark.material = glow(color, 3.0)
+	parts.draw_pass_1 = spark
+	add_child(parts)
+	parts.position = Vector3(0, 1.0, 0)

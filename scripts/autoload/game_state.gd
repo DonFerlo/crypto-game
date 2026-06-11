@@ -1,7 +1,7 @@
 extends Node
 ## Global game state + runtime input map registration.
 
-enum MapId { NEON_CITY, SKY_PLATFORM }
+enum MapId { NEON_CITY, SKY_PLATFORM, SOLAR_COURTYARD, ICY_OUTPOST, LAVA_PIT }
 
 var selected_map: MapId = MapId.NEON_CITY
 var stake_sol: float = 1.0
@@ -14,10 +14,16 @@ var bot_difficulty: float = 0.55  # 0..1
 var map_names := {
 	MapId.NEON_CITY: "NEON CITY",
 	MapId.SKY_PLATFORM: "SKY PLATFORM",
+	MapId.SOLAR_COURTYARD: "SOLAR COURTYARD",
+	MapId.ICY_OUTPOST: "ICY OUTPOST",
+	MapId.LAVA_PIT: "LAVA PIT",
 }
 var map_taglines := {
 	MapId.NEON_CITY: "Close quarters. Fast fights.",
 	MapId.SKY_PLATFORM: "High ground. Open angles.",
+	MapId.SOLAR_COURTYARD: "Clean sightlines. Mid-range duels.",
+	MapId.ICY_OUTPOST: "Long lanes. Precision wins.",
+	MapId.LAVA_PIT: "Low ground. High pressure.",
 }
 
 func pot() -> float:

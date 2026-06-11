@@ -1,0 +1,110 @@
+class_name LavaPit
+extends MapBase
+## "LAVA PIT — Low ground. High pressure."
+## Volcanic basin: animated lava moat, basalt rock arena, embers in the air.
+## The lava is lethal — falling in counts as a death.
+
+const LAVA_ORANGE := Color(1.0, 0.42, 0.06)
+const SOLANA_GREEN := Color(0.08, 0.94, 0.65)
+
+var _rock: StandardMaterial3D
+
+func _ready() -> void:
+	kill_y = -2.6  # touching the lava is death
+	_rock = bumpy_mat(Color(0.16, 0.12, 0.11), 0.9, 0.0, 0.7, 5.0)
+	_environment()
+	_lava_floor()
+	_arena()
+	_rocks()
+	add_embers()
+	_spawns_and_waypoints()
+
+func _environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.08, 0.025, 0.015)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.6, 0.3, 0.18)
+	env.ambient_light_energy = 1.1
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.35, 0.1, 0.04)
+	env.fog_density = 0.009
+	setup_environment(env, Color(1.0, 0.6, 0.35), 0.4, Vector3(-0.4, -0.8, -0.3))
+	# Hot glow from below
+	var lava_light := OmniLight3D.new()
+	lava_light.light_color = LAVA_ORANGE
+	lava_light.light_energy = 2.0
+	lava_light.omni_range = 40.0
+	add_child(lava_light)
+	lava_light.position = Vector3(0, 2.0, 0)
+
+func _lava_mat() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/lava.gdshader")
+	m.set_shader_parameter("noise_tex", noise_texture())
+	return m
+
+func _lava_floor() -> void:
+	# The deadly moat: visual lava plane below the arena (kill plane handles death)
+	var lava := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(140, 140)
+	lava.mesh = pm
+	lava.material_override = _lava_mat()
+	add_child(lava)
+	lava.position = Vector3(0, -3.0, 0)
+
+func _arena() -> void:
+	# Main basalt platform with lava cracks at the rim
+	solid_box(Vector3(40, 2.5, 40), Vector3(0, -1.25, 0), _rock)
+	for i in 4:
+		var yaw := i * PI / 2
+		deco_box(Vector3(41, 0.12, 0.4),
+			Vector3(0, 0.02, -20.1).rotated(Vector3.UP, yaw), glow(LAVA_ORANGE, 2.0), yaw)
+	# Islands across lava gaps (jump routes) — key art pads
+	for p in [Vector3(-26, 0, 0), Vector3(26, 0, 0), Vector3(0, 0, -26), Vector3(0, 0, 26)]:
+		solid_box(Vector3(6, 2.0, 6), p + Vector3(0, -1.0, 0), _rock)
+		deco_box(Vector3(6.1, 0.1, 6.1), p + Vector3(0, 0.04, 0), glow(LAVA_ORANGE, 1.2))
+	# Central raised SOL altar
+	solid_box(Vector3(7, 1.4, 7), Vector3(0, 0.7, 0), _rock)
+	solid_box(Vector3(2.4, 3.4, 2.4), Vector3(0, 3.0, 0), _rock)
+	deco_box(Vector3(2.5, 0.4, 2.5), Vector3(0, 4.8, 0), glow(SOLANA_GREEN, 2.2))
+	neon_sign("SOL", Vector3(0, 3.4, 1.3), SOLANA_GREEN, 220, PI)
+	neon_sign("SOL", Vector3(0, 3.4, -1.3), SOLANA_GREEN, 220)
+	# Stepped cover
+	for s in [[Vector3(-9, 0.8, -9), 0.4], [Vector3(9, 0.8, 9), 0.4],
+			[Vector3(-9, 0.8, 9), -0.4], [Vector3(9, 0.8, -9), -0.4]]:
+		solid_box(Vector3(2.6, 1.6, 2.6), s[0], _rock, s[1])
+		deco_box(Vector3(2.7, 0.08, 2.7),
+			(s[0] as Vector3) + Vector3(0, 0.84, 0), glow(LAVA_ORANGE, 1.0), s[1])
+
+func _rocks() -> void:
+	# Volcanic crags around the horizon
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for i in 20:
+		var ang := TAU * i / 20.0 + rng.randf_range(-0.1, 0.1)
+		var dist := rng.randf_range(45.0, 70.0)
+		var h := rng.randf_range(10.0, 30.0)
+		var crag := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = rng.randf_range(0.5, 2.0)
+		cyl.bottom_radius = rng.randf_range(4.0, 8.0)
+		cyl.height = h
+		crag.mesh = cyl
+		crag.material_override = _rock
+		add_child(crag)
+		crag.position = Vector3(cos(ang) * dist, h / 2 - 4.0, sin(ang) * dist)
+		crag.rotation.z = rng.randf_range(-0.15, 0.15)
+
+func _spawns_and_waypoints() -> void:
+	add_spawn(Vector3(-16, 0.2, -16), Vector3.ZERO)
+	add_spawn(Vector3(16, 0.2, 16), Vector3.ZERO)
+	add_spawn(Vector3(-16, 0.2, 16), Vector3.ZERO)
+	add_spawn(Vector3(16, 0.2, -16), Vector3.ZERO)
+	waypoints = [
+		Vector3(-9, 0.2, -9), Vector3(9, 0.2, 9), Vector3(-9, 0.2, 9),
+		Vector3(9, 0.2, -9), Vector3(0, 0.2, -16), Vector3(0, 0.2, 16),
+		Vector3(-16, 0.2, 0), Vector3(16, 0.2, 0), Vector3(0, 1.6, 0),
+		Vector3(-14, 0.2, 14), Vector3(14, 0.2, -14),
+	]
