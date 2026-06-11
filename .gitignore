@@ -2,3 +2,7 @@
 build/
 *.tmp
 .DS_Store
+solana/target/
+solana/node_modules/
+solana/.anchor/
+solana/test-ledger/
