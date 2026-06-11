@@ -246,11 +246,12 @@ func add_jump_pad(pos: Vector3, strength := 12.0, color := Color(0.2, 0.9, 1.0))
 	add_child(parts)
 	parts.position = pos + Vector3(0, 0.2, 0)
 
-# Cover vocabulary (heights follow FPS level-design convention: low cover you
-# crouch behind, mid cover you stand and shoot over, full cover blocks sight.
-# Nothing between 2.0–2.5m so climbability always reads at a glance).
+# Cover vocabulary (heights follow FPS level-design convention; every piece
+# must FULLY hide the ~1.8m player in some stance: low hides a crouched
+# player, mid hides crouched + lets you stand and shoot over, full hides a
+# standing player. Nothing between 2.0–2.5m so climbability reads at a glance).
 func cover_low(pos: Vector3, yaw: float, material: Material, length := 2.4) -> void:
-	solid_box(Vector3(length, 0.65, 0.55), pos + Vector3(0, 0.325, 0), material, yaw)
+	solid_box(Vector3(length, 1.05, 0.6), pos + Vector3(0, 0.525, 0), material, yaw)
 
 func cover_mid(pos: Vector3, yaw: float, material: Material, length := 2.6) -> void:
 	solid_box(Vector3(length, 1.35, 0.6), pos + Vector3(0, 0.675, 0), material, yaw)
@@ -287,20 +288,27 @@ func scatter_cover(material: Material, seed_val: int, count: int,
 				ok = false
 				break
 		for pp in placed:
-			if pos.distance_to(pp) < 3.2:
+			if pos.distance_to(pp) < 4.2:
 				ok = false
 				break
 		if not ok:
 			continue
 		placed.append(pos)
 		var yaw := rng.randf() * TAU
-		if rng.randf() < 0.35:
-			# Mid wall segment (stand-and-shoot-over height)
-			solid_box(Vector3(rng.randf_range(2.0, 3.0), 1.35, 0.6),
+		var roll := rng.randf()
+		if roll < 0.3:
+			# Mid wall segment (crouch-hide, stand-and-shoot-over)
+			solid_box(Vector3(rng.randf_range(2.4, 3.2), 1.35, 0.6),
 				pos + Vector3(0, 0.675, 0), material, yaw)
+		elif roll < 0.6:
+			# Full block: tall and wide enough to hide a standing player
+			var w := rng.randf_range(2.2, 3.0)
+			solid_box(Vector3(w, 2.6, rng.randf_range(1.6, 2.2)),
+				pos + Vector3(0, 1.3, 0), material, yaw)
 		else:
-			var s := rng.randf_range(1.1, 1.7)
-			var h := rng.randf_range(0.9, 1.6)
+			# Chunky crate: wider than the player, hides a crouch
+			var s := rng.randf_range(1.6, 2.2)
+			var h := rng.randf_range(1.2, 1.4)
 			solid_box(Vector3(s, h, s), pos + Vector3(0, h * 0.5, 0), material, yaw)
 
 func stair_steps(base: Vector3, yaw: float, count: int, rise: float,

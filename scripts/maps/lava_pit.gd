@@ -117,7 +117,7 @@ func _cover_pass() -> void:
 			[Vector3(-12, 0, 12), -0.6], [Vector3(12, 0, -12), -0.6]]:
 		cover_low(r[0], r[1], _rock, 3.6)
 		deco_box(Vector3(3.5, 0.06, 0.12),
-			(r[0] as Vector3) + Vector3(0, 0.67, 0), glow(LAVA_ORANGE, 1.2), r[1])
+			(r[0] as Vector3) + Vector3(0, 1.07, 0), glow(LAVA_ORANGE, 1.2), r[1])
 	# Collapsed rock-wall corners: full hiding spots
 	l_wall(Vector3(-8, 0, 12), 1.2, _rock, 4.0, 3.0)
 	l_wall(Vector3(8, 0, -12), 1.2 + PI, _rock, 4.0, 3.0)
