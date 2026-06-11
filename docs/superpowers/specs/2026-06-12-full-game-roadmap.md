@@ -46,7 +46,7 @@ client-server model we need anyway for money matches.
 
 ---
 
-## Phase 0 — Web export baseline (~small)
+## Phase 0 — Web export baseline — DONE (2026-06-12)
 
 Make the current game run in a browser before adding anything new.
 
