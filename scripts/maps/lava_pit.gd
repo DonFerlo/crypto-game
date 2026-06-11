@@ -15,6 +15,7 @@ func _ready() -> void:
 	_environment()
 	_lava_floor()
 	_arena()
+	_cover_pass()
 	_rocks()
 	add_embers()
 	_spawns_and_waypoints()
@@ -93,6 +94,24 @@ func _arena() -> void:
 		solid_box(Vector3(2.6, 1.6, 2.6), s[0], _rock, s[1])
 		deco_box(Vector3(2.7, 0.08, 2.7),
 			(s[0] as Vector3) + Vector3(0, 0.84, 0), glow(LAVA_ORANGE, 1.0), s[1])
+
+func _cover_pass() -> void:
+	# Boulder field: varied-height rock cover so the basin isn't one open bowl
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for b in [Vector3(-14, 0, -3), Vector3(14, 0, 3), Vector3(-4, 0, 13),
+			Vector3(4, 0, -13), Vector3(-7, 0, -16), Vector3(7, 0, 16),
+			Vector3(-17, 0, 11), Vector3(17, 0, -11)]:
+		var h := rng.randf_range(1.0, 1.7)
+		var w := rng.randf_range(1.5, 2.3)
+		solid_box(Vector3(w, h, w * 0.8), b + Vector3(0, h * 0.5, 0),
+			_rock, rng.randf_range(0.0, PI))
+	# Low ridge lines with ember-lit cracks
+	for r in [[Vector3(-6, 0, -7), 1.0], [Vector3(6, 0, 7), 1.0],
+			[Vector3(-12, 0, 12), -0.6], [Vector3(12, 0, -12), -0.6]]:
+		cover_low(r[0], r[1], _rock, 3.6)
+		deco_box(Vector3(3.5, 0.06, 0.12),
+			(r[0] as Vector3) + Vector3(0, 0.67, 0), glow(LAVA_ORANGE, 1.2), r[1])
 
 func _geyser(pos: Vector3) -> void:
 	var parts := GPUParticles3D.new()

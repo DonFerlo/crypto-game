@@ -12,6 +12,7 @@ func _ready() -> void:
 	_ground()
 	_monument()
 	_cover()
+	_cover_pass()
 	_arcade_access()
 	_fountain()
 	_market_stalls()
@@ -84,6 +85,37 @@ func _cover() -> void:
 		for z in [-8.0, 0.0, 8.0]:
 			solid_box(Vector3(1.0, 3.6, 1.0), Vector3(x, 1.8, z), concrete)
 		solid_box(Vector3(2.4, 0.5, 20), Vector3(x, 3.85, 0), concrete)
+
+func _cover_pass() -> void:
+	# Density pass: hedges are stand-and-shoot-over mid cover, planter benches
+	# are low cover, pillar pairs anchor the quadrants as full cover.
+	var hedge := mat(Color(0.22, 0.45, 0.2), 0.9)
+	var stone := pbr_mat("concrete034", 0.35, Color(0.85, 0.83, 0.78), 0.95)
+	var wood := pbr_mat("planks021", 0.5, Color(0.85, 0.75, 0.6), 0.9)
+	for h in [[Vector3(-8, 0, 5), 1.3], [Vector3(8, 0, -5), 1.3],
+			[Vector3(-5, 0, -12), 0.4], [Vector3(5, 0, 12), 0.4],
+			[Vector3(-14, 0, 7), 0.0], [Vector3(14, 0, -7), 0.0]]:
+		cover_mid(h[0], h[1], hedge, 3.2)
+		# Stone planter base under each hedge
+		solid_box(Vector3(3.4, 0.35, 0.8),
+			(h[0] as Vector3) + Vector3(0, 0.175, 0), stone, h[1])
+	# Benches around the fountain plaza
+	for b in [[Vector3(0, 0, 10.2), 0.0], [Vector3(-4.2, 0, 14), PI / 2],
+			[Vector3(4.2, 0, 14), PI / 2]]:
+		cover_low(b[0], b[1], wood, 2.0)
+	# Freestanding colonnade pillar pairs: full cover anchors mid-quadrant
+	for p in [Vector3(-14, 0, -6), Vector3(14, 0, 6), Vector3(-6, 0, -14)]:
+		solid_box(Vector3(1.0, 2.8, 1.0), p + Vector3(0, 1.4, 0), stone)
+		deco_box(Vector3(1.2, 0.25, 1.2), p + Vector3(0, 2.9, 0), mat(ORANGE, 0.6))
+	# Pallet stacks by the market stalls
+	cover_low(Vector3(-10.5, 0, 7.5), 0.6, wood, 1.6)
+	cover_low(Vector3(10.5, 0, -7.5), 0.6, wood, 1.6)
+	# Corner planters so spawn approaches have a first duck spot
+	for c in [Vector3(-15, 0, -15), Vector3(15, 0, 15), Vector3(-15, 0, 15),
+			Vector3(15, 0, -15)]:
+		cover_mid(c, atan2(-c.x, c.z), hedge, 2.8)
+		solid_box(Vector3(3.0, 0.35, 0.8), c + Vector3(0, 0.175, 0), stone,
+			atan2(-c.x, c.z))
 
 func _arcade_access() -> void:
 	# Make the covered walkway roofs a real high-ground route: stairs at the

@@ -13,6 +13,7 @@ func _ready() -> void:
 	_ground()
 	_skyline()
 	_arena_cover()
+	_cover_pass()
 	_rooftop_walkway()
 	_back_alley()
 	_street_props()
@@ -102,6 +103,31 @@ func _arena_cover() -> void:
 	# Side ramps to container tops
 	_ramp(Vector3(-12, 0, -4.2), 0.0)
 	_ramp(Vector3(12, 0, 4.2), PI)
+
+func _cover_pass() -> void:
+	# Density pass: low/mid/full cover mix so no quadrant is an open field
+	# and no sightline crosses the whole map except the two street axes.
+	var dark := mat(Color(0.07, 0.07, 0.13), 0.6)
+	var steel := pbr_mat("metalplates006", 0.4, Color(0.5, 0.55, 0.8), 0.75, 0.5)
+	# Parked hover cars: classic mid cover with a neon underglow
+	for car in [[Vector3(-15, 0, -2), 0.35, CYAN], [Vector3(15, 0, 2), -0.25, MAGENTA],
+			[Vector3(2, 0, 13), 1.25, PURPLE]]:
+		var pos := car[0] as Vector3
+		var yaw := car[1] as float
+		solid_box(Vector3(2.8, 1.05, 1.35), pos + Vector3(0, 0.7, 0), steel, yaw)
+		solid_box(Vector3(1.6, 0.55, 1.2), pos + Vector3(0, 1.5, 0), dark, yaw)
+		deco_box(Vector3(2.85, 0.06, 1.4), pos + Vector3(0, 0.18, 0), glow(car[2], 1.8), yaw)
+	# Jersey barriers: low cover guarding the lane mouths
+	for b in [[Vector3(-5, 0, -11), 0.2], [Vector3(5, 0, 11), 0.2],
+			[Vector3(-11, 0, 5), 1.4], [Vector3(11, 0, -5), 1.4],
+			[Vector3(-2, 0, -6), 0.9], [Vector3(2, 0, 6), 0.9]]:
+		cover_low(b[0], b[1], mat(Color(0.16, 0.17, 0.28), 0.8))
+	# Street kiosks: full cover anchors in the outer corners
+	for k in [[Vector3(-19, 0, -8), 0.3, MAGENTA], [Vector3(19, 0, 8), -0.3, CYAN]]:
+		cover_full(k[0], k[1], dark)
+		deco_box(Vector3(2.3, 0.5, 0.06),
+			(k[0] as Vector3) + Vector3(0, 2.1, 0.48).rotated(Vector3.UP, k[1]),
+			glow(k[2], 2.0), k[1])
 
 func _rooftop_walkway() -> void:
 	# Elevated catwalk hugging the north wall: high-ground route with

@@ -238,6 +238,18 @@ func add_jump_pad(pos: Vector3, strength := 12.0, color := Color(0.2, 0.9, 1.0))
 	add_child(parts)
 	parts.position = pos + Vector3(0, 0.2, 0)
 
+# Cover vocabulary (heights follow FPS level-design convention: low cover you
+# crouch behind, mid cover you stand and shoot over, full cover blocks sight.
+# Nothing between 2.0–2.5m so climbability always reads at a glance).
+func cover_low(pos: Vector3, yaw: float, material: Material, length := 2.4) -> void:
+	solid_box(Vector3(length, 0.65, 0.55), pos + Vector3(0, 0.325, 0), material, yaw)
+
+func cover_mid(pos: Vector3, yaw: float, material: Material, length := 2.6) -> void:
+	solid_box(Vector3(length, 1.35, 0.6), pos + Vector3(0, 0.675, 0), material, yaw)
+
+func cover_full(pos: Vector3, yaw: float, material: Material, length := 2.2) -> void:
+	solid_box(Vector3(length, 2.6, 0.9), pos + Vector3(0, 1.3, 0), material, yaw)
+
 func stair_steps(base: Vector3, yaw: float, count: int, rise: float,
 		run: float, width: float, material: Material) -> void:
 	# Steps climbing away from `base` along -Z of the given yaw.

@@ -16,6 +16,7 @@ func _ready() -> void:
 	_environment()
 	_ground()
 	_lanes()
+	_cover_pass()
 	_monolith()
 	_outpost_building()
 	_watchtowers()
@@ -66,6 +67,22 @@ func _lanes() -> void:
 	for c in [Vector3(-12, 0.75, -12), Vector3(12, 0.75, 12), Vector3(-12, 0.75, 12),
 			Vector3(12, 0.75, -12), Vector3(-18, 0.75, 6), Vector3(18, 0.75, -6)]:
 		solid_box(Vector3(1.5, 1.5, 1.5), c, _ice, randf() * 0.5)
+
+func _cover_pass() -> void:
+	# The center corridor stays a deliberate sniper lane; the outer fields get
+	# a low/mid mix so crossing them isn't suicide.
+	for m in [[Vector3(-12, 0, -6), 0.4], [Vector3(12, 0, 6), 0.4],
+			[Vector3(-12, 0, 8), -0.5], [Vector3(12, 0, -8), -0.5]]:
+		cover_mid(m[0], m[1], _ice_dark, 2.8)
+	for l in [[Vector3(-6, 0, -18), 1.2], [Vector3(6, 0, 18), 1.2],
+			[Vector3(-18, 0, -10), 0.2], [Vector3(18, 0, 10), 0.2],
+			[Vector3(0, 0, -17), 0.0], [Vector3(0, 0, 17), 0.0]]:
+		cover_low(l[0], l[1], _ice, 2.4)
+	# Frozen supply sleds: angled full-cover anchors in the far corners
+	for f in [[Vector3(-20, 0, 14), 0.7], [Vector3(20, 0, -14), 0.7]]:
+		cover_full(f[0], f[1], _ice_dark, 2.6)
+		deco_box(Vector3(2.7, 0.1, 0.95),
+			(f[0] as Vector3) + Vector3(0, 2.66, 0), glow(ICE_BLUE, 1.4), f[1])
 
 func _monolith() -> void:
 	# Frozen SOL monolith glowing through the ice

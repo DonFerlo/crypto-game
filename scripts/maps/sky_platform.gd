@@ -76,6 +76,15 @@ func _platform() -> void:
 	# Jump pads: vertical boost up to the high-ground ring
 	add_jump_pad(Vector3(-6, 0, 6), 13.0, PURPLE)
 	add_jump_pad(Vector3(6, 0, -6), 13.0, PURPLE)
+	# Cover pass: mid barricades on the free diagonal, low cover breaking the
+	# deck's open quarters (every approach to center now has a duck spot)
+	for m in [[Vector3(-6, 0, -6), PI / 4], [Vector3(6, 0, 6), PI / 4]]:
+		cover_mid(m[0], m[1], dark, 2.8)
+		deco_box(Vector3(2.9, 0.08, 0.65),
+			(m[0] as Vector3) + Vector3(0, 1.39, 0), glow(CYAN, 1.6), m[1])
+	for l in [[Vector3(-11, 0, 4), 0.3], [Vector3(11, 0, -4), 0.3],
+			[Vector3(-4, 0, 11), 1.3], [Vector3(4, 0, -11), 1.3]]:
+		cover_low(l[0], l[1], dark, 2.6)
 	# Extra rim cover so the rim isn't a free sniper highway
 	for i in 8:
 		var yaw := i * PI / 4 + PI / 8
