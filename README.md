@@ -32,3 +32,5 @@ First to 5 kills takes the pot. See `docs/design.md` for the roadmap
 
 - Regenerate placeholder sounds: `python3 scripts/gen_audio.py`
 - Headless combat sim test: `godot --headless --path . -s tests/sim_test.gd`
+- Web build: export with `--headless --export-release "Web" build/web/index.html`,
+  then `python3 scripts/serve_web.py` and open http://127.0.0.1:8060
