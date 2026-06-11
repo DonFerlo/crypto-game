@@ -9,6 +9,10 @@ signal hit_confirmed(damage: float, killed: bool, headshot: bool)
 signal fired
 
 var owner_player: DuelPlayer
+## Net roles: headless server runs damage without FX; a client's cosmetic
+## fire shows FX but real damage only ever comes from the server.
+var fx_enabled := true
+var damage_enabled := true
 var defs: Array[Dictionary] = []
 var mags: Array[int] = []
 var reserves: Array[int] = []
@@ -69,7 +73,7 @@ func start_reload() -> void:
 		return
 	_reloading = true
 	_reload_left = current_def().reload_time
-	if ResourceLoader.exists("res://audio/reload.wav"):
+	if fx_enabled and ResourceLoader.exists("res://audio/reload.wav"):
 		_reload_audio.stream = load("res://audio/reload.wav")
 		_reload_audio.play()
 
@@ -117,7 +121,7 @@ func try_fire() -> bool:
 		deg_to_rad(d.recoil.y) * randf_range(0.8, 1.2) * 0.25,
 		deg_to_rad(d.recoil.x) * randf_range(-1.0, 1.0) * 0.25)
 
-	if ResourceLoader.exists(d.sound):
+	if fx_enabled and ResourceLoader.exists(d.sound):
 		_audio.stream = load(d.sound)
 		_audio.pitch_scale = randf_range(0.94, 1.06)
 		_audio.play()
@@ -154,26 +158,29 @@ func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
 		end_point = result.position
 		var collider: Object = result.collider
 		if collider is DuelPlayer:
-			var victim: DuelPlayer = collider
-			var dist := origin.distance_to(end_point)
-			var dmg: float = d.damage * WeaponDB.falloff(d, dist) * owner_player.damage_mult
-			var headshot: bool = end_point.y > victim.global_position.y + DuelPlayer.HEAD_HEIGHT
-			if headshot:
-				dmg *= d.headshot_mult
-			var was_alive := victim.alive
-			victim.take_damage(dmg, owner_player, headshot)
-			var killed := was_alive and not victim.alive
-			hit_confirmed.emit(dmg, killed, headshot)
-			FX.blood_puff(owner_player.get_tree().current_scene, end_point, headshot)
-			FX.damage_number(owner_player.get_tree().current_scene, end_point, dmg, headshot)
-			if ResourceLoader.exists("res://audio/hit.wav"):
-				FX.play_2d(owner_player, "res://audio/hit.wav")
-		else:
+			if damage_enabled:
+				var victim: DuelPlayer = collider
+				var dist := origin.distance_to(end_point)
+				var dmg: float = d.damage * WeaponDB.falloff(d, dist) * owner_player.damage_mult
+				var headshot: bool = end_point.y > victim.global_position.y + DuelPlayer.HEAD_HEIGHT
+				if headshot:
+					dmg *= d.headshot_mult
+				var was_alive := victim.alive
+				victim.take_damage(dmg, owner_player, headshot)
+				var killed := was_alive and not victim.alive
+				hit_confirmed.emit(dmg, killed, headshot)
+				if fx_enabled:
+					FX.blood_puff(owner_player.get_tree().current_scene, end_point, headshot)
+					FX.damage_number(owner_player.get_tree().current_scene, end_point, dmg, headshot)
+					if ResourceLoader.exists("res://audio/hit.wav"):
+						FX.play_2d(owner_player, "res://audio/hit.wav")
+		elif fx_enabled:
 			FX.impact_spark(owner_player.get_tree().current_scene, end_point, result.normal)
 
-	var muzzle := _muzzle_position(origin, dir)
-	FX.tracer(owner_player.get_tree().current_scene, muzzle, end_point, d.tracer_color)
-	FX.muzzle_flash(owner_player.get_tree().current_scene, muzzle, d.tracer_color)
+	if fx_enabled:
+		var muzzle := _muzzle_position(origin, dir)
+		FX.tracer(owner_player.get_tree().current_scene, muzzle, end_point, d.tracer_color)
+		FX.muzzle_flash(owner_player.get_tree().current_scene, muzzle, d.tracer_color)
 
 func _muzzle_position(origin: Vector3, dir: Vector3) -> Vector3:
 	# Approximate gun muzzle: in front of the character's chest along aim dir.

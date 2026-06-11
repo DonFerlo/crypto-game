@@ -22,8 +22,15 @@ const SLIDE_IMPULSE := 10.5
 const SLIDE_FRICTION := 7.0
 const HEAD_HEIGHT := 1.32
 
+## Who drives this body: LOCAL gathers device input (offline player and the
+## client's own predicted body), DRIVEN gets intents written externally each
+## tick (bot brain or server applying a remote client's input), PUPPET is a
+## client-side render proxy (no physics; transform comes from snapshots).
+enum ControlMode { LOCAL, DRIVEN, PUPPET }
+
 var display_name := "PLAYER"
 var is_bot := false
+var control_mode := ControlMode.LOCAL
 var team_color := Color(0.3, 0.6, 1.0)
 
 var max_health := 100.0
@@ -138,7 +145,7 @@ func chest_position() -> Vector3:
 	return global_position + Vector3(0, 0.95, 0)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_bot or not alive:
+	if is_bot or not alive or control_mode != ControlMode.LOCAL:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.45 if intent_aim else 1.0)
@@ -167,7 +174,13 @@ func _gather_human_intents() -> void:
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
-	if not is_bot and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if control_mode == ControlMode.PUPPET:
+		rotation.y = look_yaw
+		_set_crouch(intent_crouch or _sliding)
+		_animate(delta)
+		return
+	if not is_bot and control_mode == ControlMode.LOCAL \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_gather_human_intents()
 
 	rotation.y = look_yaw
