@@ -61,6 +61,25 @@ func _platform() -> void:
 		var pos := Vector3(0, 2.8, -11).rotated(Vector3.UP, yaw)
 		solid_box(Vector3(5, 0.5, 3), pos, deck, yaw)
 		_stairs(pos, yaw)
+	# Outer islands at the cardinals, linked by narrow bridges — falling off
+	# mid-crossing is death, but the island gives a wide flank angle
+	for i in 4:
+		var yaw := i * PI / 2
+		var island := Vector3(0, -0.5, -25).rotated(Vector3.UP, yaw)
+		solid_box(Vector3(5, 1, 5), island, deck, yaw)
+		deco_box(Vector3(5.1, 0.1, 5.1), island + Vector3(0, 0.55, 0), glow(CYAN, 1.4), yaw)
+		solid_box(Vector3(1.4, 0.3, 6.5), Vector3(0, -0.15, -19.75).rotated(Vector3.UP, yaw),
+			dark, yaw)
+		# Low cover on each island
+		solid_box(Vector3(1.8, 1.1, 0.6), island + Vector3(0, 1.05, -1.4).rotated(Vector3.UP, yaw),
+			dark, yaw)
+	# Jump pads: vertical boost up to the high-ground ring
+	add_jump_pad(Vector3(-6, 0, 6), 13.0, PURPLE)
+	add_jump_pad(Vector3(6, 0, -6), 13.0, PURPLE)
+	# Extra rim cover so the rim isn't a free sniper highway
+	for i in 8:
+		var yaw := i * PI / 4 + PI / 8
+		solid_box(Vector3(3, 1.1, 0.5), Vector3(0, 0.55, -14).rotated(Vector3.UP, yaw), dark, yaw)
 
 func _stairs(top: Vector3, yaw: float) -> void:
 	var m := pbr_mat("metalplates006", 0.5, Color(0.55, 0.57, 0.75), 0.8, 0.5)
@@ -95,4 +114,7 @@ func _spawns_and_waypoints() -> void:
 		Vector3(12, 0.2, 0), Vector3(-8, 0.2, -8), Vector3(8, 0.2, 8),
 		Vector3(0, 3.2, -11), Vector3(0, 3.2, 11), Vector3(-11, 3.2, 0),
 		Vector3(11, 3.2, 0), Vector3(-6, 0.2, 6), Vector3(6, 0.2, -6),
+		# Outer islands across the bridges
+		Vector3(0, 0.4, -25), Vector3(0, 0.4, 25), Vector3(-25, 0.4, 0),
+		Vector3(25, 0.4, 0),
 	]

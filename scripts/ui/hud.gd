@@ -1,7 +1,8 @@
 class_name HUD
 extends CanvasLayer
 ## In-match UI matching the key art: loadout slots + health/shield bottom-left,
-## score/timer/skull-pips top-center, SOL pot, crosshair, kill feed, hitmarkers.
+## score/timer/skull-pips top-center, SOL pot, crosshair, kill feed, hitmarkers,
+## directional damage indicators, kill banners, death screen, Tab scoreboard.
 
 const BG := Color(0.04, 0.05, 0.12, 0.82)
 const ACCENT := Color(0.6, 0.35, 1.0)
@@ -10,11 +11,14 @@ const GREEN := Color(0.25, 0.85, 0.35)
 const BLUE := Color(0.25, 0.55, 1.0)
 const SOLANA := Color(0.08, 0.94, 0.65)
 const RED := Color(1.0, 0.3, 0.25)
+const LOW_HP := 30.0
 
 var mm: MatchManager
 
 var _hp_bar: ProgressBar
 var _shield_bar: ProgressBar
+var _hp_val: Label
+var _shield_val: Label
 var _slot_panels: Array[PanelContainer] = []
 var _slot_ammo: Array[Label] = []
 var _item_labels: Array[Label] = []
@@ -27,10 +31,25 @@ var _ammo_label: Label
 var _reload_label: Label
 var _pot_label: Label
 var _crosshair: Control
+var _crosshair_hot := false
+var _kill_flash := 0.0
 var _hitmarker: Label
 var _kill_feed: VBoxContainer
 var _center_msg: Label
 var _vignette: ColorRect
+var _flash_a := 0.0
+var _dmg_ring: Control
+var _dmg_events: Array[Dictionary] = []
+var _banner_label: Label
+var _streak_label: Label
+var _death_panel: Control
+var _death_killer: Label
+var _death_count: Label
+var _respawn_left := 0.0
+var _scoreboard: Control
+var _sb_cells := {}
+var _fps_label: Label
+var _fps_timer := 0.0
 var _pause_menu: Control
 var _end_screen: Control
 
@@ -56,7 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and mm.paused:
 		mm._toggle_pause()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if mm.phase == MatchManager.Phase.COUNTDOWN:
 		_center_msg.text = str(int(ceil(mm.countdown))) if mm.countdown > 0.3 else "FIGHT!"
 		_center_msg.visible = true
@@ -67,12 +86,90 @@ func _process(_delta: float) -> void:
 		_center_msg.visible = false
 	var t := int(mm.time_left)
 	_timer_label.text = "%02d:%02d" % [floori(t / 60.0), t % 60]
-	if mm.player.weapons.is_reloading():
-		_reload_label.text = "RELOADING %d%%" % int(mm.player.weapons.reload_progress() * 100)
+	_update_ammo_state()
+	_update_vignette(delta)
+	_update_dmg_ring(delta)
+	_update_crosshair_state(delta)
+	_update_death_screen(delta)
+	_update_scoreboard()
+	_update_fps(delta)
+	_crosshair.queue_redraw()
+
+# --- Per-frame state --------------------------------------------------------
+
+func _update_ammo_state() -> void:
+	var w := mm.player.weapons
+	if w.is_reloading():
+		_reload_label.text = "RELOADING %d%%" % int(w.reload_progress() * 100)
+		_reload_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+		_reload_label.visible = true
+	elif w.mag_ammo() == 0:
+		_reload_label.text = "RELOAD [R]"
+		_reload_label.add_theme_color_override("font_color", RED)
 		_reload_label.visible = true
 	else:
 		_reload_label.visible = false
-	_crosshair.queue_redraw()
+	var frac := float(w.mag_ammo()) / maxf(1.0, float(w.current_def().mag))
+	var col := Color.WHITE
+	if w.mag_ammo() == 0:
+		col = RED
+	elif frac <= 0.3:
+		col = Color(1.0, 0.85, 0.3)
+	_ammo_label.add_theme_color_override("font_color", col)
+
+func _update_vignette(delta: float) -> void:
+	_flash_a = maxf(0.0, _flash_a - delta * 1.4)
+	var base := 0.0
+	if mm.player.alive and mm.player.health < LOW_HP and mm.phase == MatchManager.Phase.FIGHT:
+		base = 0.10 + 0.07 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007))
+	_vignette.color = Color(1.0, 0.08, 0.08, maxf(base, _flash_a))
+
+func _update_dmg_ring(delta: float) -> void:
+	for e in _dmg_events:
+		e.ttl -= delta
+	_dmg_events = _dmg_events.filter(func(e: Dictionary) -> bool: return e.ttl > 0.0)
+	_dmg_ring.queue_redraw()
+
+func _update_crosshair_state(delta: float) -> void:
+	_kill_flash = maxf(0.0, _kill_flash - delta * 4.0)
+	_crosshair_hot = false
+	var cam := mm.player.camera
+	if cam and mm.player.alive:
+		var space := mm.player.get_world_3d().direct_space_state
+		var from := cam.global_position
+		var to := from - cam.global_transform.basis.z * 300.0
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2, [mm.player.get_rid()])
+		var res := space.intersect_ray(q)
+		_crosshair_hot = res and res.collider is DuelPlayer and res.collider.alive
+
+func _update_death_screen(delta: float) -> void:
+	if not _death_panel.visible:
+		return
+	_respawn_left = maxf(0.0, _respawn_left - delta)
+	_death_count.text = "RESPAWNING IN %.1f" % _respawn_left
+
+func _update_scoreboard() -> void:
+	var show := Input.is_physical_key_pressed(KEY_TAB) \
+		and mm.phase != MatchManager.Phase.OVER and not mm.paused
+	_scoreboard.visible = show
+	if not show:
+		return
+	_fill_sb_row("you", mm.player_kills, mm.player_stats)
+	_fill_sb_row("bot", mm.bot_kills, mm.bot_stats)
+
+func _fill_sb_row(row: String, kills: int, s: Dictionary) -> void:
+	var cells: Array = _sb_cells[row]
+	cells[0].text = str(kills)
+	cells[1].text = str(int(s.damage))
+	cells[2].text = "%d%%" % mini(100, int(100.0 * s.hits / maxi(1, s.shots)))
+	cells[3].text = str(s.headshots)
+	cells[4].text = str(s.best_streak)
+
+func _update_fps(delta: float) -> void:
+	_fps_timer -= delta
+	if _fps_timer <= 0.0:
+		_fps_timer = 0.25
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 
 # --- Build ----------------------------------------------------------------
 
@@ -87,6 +184,12 @@ func _build() -> void:
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_vignette)
 	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_dmg_ring = Control.new()
+	_dmg_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dmg_ring.draw.connect(_draw_dmg_ring)
+	root.add_child(_dmg_ring)
+	_dmg_ring.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
 	_crosshair = Control.new()
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -105,9 +208,13 @@ func _build() -> void:
 	_center_msg.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_center_msg.position.y = 150
 
+	_build_kill_banner(root)
+	_build_death_screen(root)
 	_build_top_panel(root)
 	_build_bottom_left(root)
 	_build_kill_feed(root)
+	_build_fps(root)
+	_build_scoreboard(root)
 	_build_pause_menu(root)
 	_build_end_screen(root)
 
@@ -136,6 +243,38 @@ func _label(text: String, size: int, color := Color.WHITE) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+func _build_kill_banner(root: Control) -> void:
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	v.position.y += 110
+	_banner_label = _label("", 30, Color(1.0, 0.9, 0.4))
+	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_banner_label)
+	_streak_label = _label("", 22, RED)
+	_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_streak_label)
+	_banner_label.modulate.a = 0.0
+	_streak_label.modulate.a = 0.0
+
+func _build_death_screen(root: Control) -> void:
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	v.position.y = 230
+	_death_killer = _label("ELIMINATED BY KEK_SNIPER", 38, RED)
+	_death_killer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_death_killer)
+	_death_count = _label("RESPAWNING IN 2.5", 20, Color(0.85, 0.86, 1.0))
+	_death_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_death_count)
+	_death_panel = v
+	v.visible = false
+
 func _build_top_panel(root: Control) -> void:
 	var panel := _panel(root)
 	panel.custom_minimum_size = Vector2(300, 0)
@@ -163,6 +302,9 @@ func _build_top_panel(root: Control) -> void:
 	_skulls_bot = _label("", 16, RED)
 	skulls.add_child(_skulls_player)
 	skulls.add_child(_skulls_bot)
+	var hint := _label("HOLD [TAB] FOR STATS", 10, Color(0.6, 0.62, 0.85))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,
 		Control.PRESET_MODE_MINSIZE, 12)
 
@@ -212,11 +354,23 @@ func _build_bottom_left(root: Control) -> void:
 		items.add_child(l)
 		_item_labels.append(l)
 
-	# Bars
+	# Bars with numeric values
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 8)
+	v.add_child(sh)
 	_shield_bar = _bar(BLUE)
-	v.add_child(_shield_bar)
+	sh.add_child(_shield_bar)
+	_shield_val = _label("100", 13, BLUE)
+	_shield_val.custom_minimum_size = Vector2(34, 0)
+	sh.add_child(_shield_val)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 8)
+	v.add_child(hh)
 	_hp_bar = _bar(GREEN)
-	v.add_child(_hp_bar)
+	hh.add_child(_hp_bar)
+	_hp_val = _label("100", 13, GREEN)
+	_hp_val.custom_minimum_size = Vector2(34, 0)
+	hh.add_child(_hp_val)
 
 	# Ammo + pot row
 	var bottom := HBoxContainer.new()
@@ -256,7 +410,46 @@ func _build_kill_feed(root: Control) -> void:
 	root.add_child(_kill_feed)
 	_kill_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,
 		Control.PRESET_MODE_MINSIZE, 16)
+	_kill_feed.position.y += 26
 	_kill_feed.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+func _build_fps(root: Control) -> void:
+	_fps_label = _label("0 FPS", 12, Color(0.65, 0.68, 0.9))
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(_fps_label)
+	_fps_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,
+		Control.PRESET_MODE_MINSIZE, 8)
+	_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+func _build_scoreboard(root: Control) -> void:
+	var panel := _panel(root)
+	panel.custom_minimum_size = Vector2(520, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var title := _label("MATCH STATS", 18, Color(0.85, 0.86, 1.0))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("v_separation", 4)
+	v.add_child(grid)
+	for head in ["", "KILLS", "DMG", "ACC", "HS", "STREAK"]:
+		var h := _label(head, 13, Color(0.6, 0.62, 0.85))
+		grid.add_child(h)
+	for row in [["you", "YOU", BLUE], ["bot", mm.bot.display_name, RED]]:
+		var name_l := _label(row[1], 15, row[2])
+		grid.add_child(name_l)
+		var cells: Array = []
+		for i in 5:
+			var c := _label("0", 15, Color.WHITE)
+			grid.add_child(c)
+			cells.append(c)
+		_sb_cells[row[0]] = cells
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.visible = false
+	_scoreboard = panel
 
 func _build_pause_menu(root: Control) -> void:
 	_pause_menu = _overlay(root, "PAUSED")
@@ -268,6 +461,11 @@ func _build_pause_menu(root: Control) -> void:
 func _build_end_screen(root: Control) -> void:
 	_end_screen = _overlay(root, "")
 	var v: VBoxContainer = _end_screen.get_meta("vbox")
+	var stats := _label("", 16, Color(0.8, 0.82, 1.0))
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats.name = "Stats"
+	v.add_child(stats)
+	_end_screen.set_meta("stats", stats)
 	_menu_button(v, "REMATCH", func() -> void: mm.rematch())
 	_menu_button(v, "BACK TO LOBBY", func() -> void: mm.return_to_menu())
 	_end_screen.visible = false
@@ -320,6 +518,8 @@ func _menu_button(parent: Control, text: String, on_press: Callable) -> Button:
 func _refresh_vitals() -> void:
 	_hp_bar.value = mm.player.health
 	_shield_bar.value = mm.player.shield
+	_hp_val.text = str(int(ceil(mm.player.health)))
+	_shield_val.text = str(int(ceil(mm.player.shield)))
 
 func _refresh_ammo() -> void:
 	var w := mm.player.weapons
@@ -356,6 +556,29 @@ func push_kill_feed(killer: String, victim: String, by_player: bool) -> void:
 	tw.tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
 
+func show_kill_banner(victim: String, streak: int) -> void:
+	_kill_flash = 1.0
+	_banner_label.text = "⚔  ELIMINATED %s" % victim
+	var names := {2: "DOUBLE KILL", 3: "TRIPLE KILL", 4: "KILLING SPREE"}
+	_streak_label.text = names.get(streak, "UNSTOPPABLE" if streak >= 5 else "")
+	for l: Label in [_banner_label, _streak_label]:
+		l.modulate.a = 1.0
+		l.scale = Vector2(1.25, 1.25)
+		l.pivot_offset = l.size / 2.0
+		var tw := l.create_tween()
+		tw.tween_property(l, "scale", Vector2.ONE, 0.12) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(1.6)
+		tw.tween_property(l, "modulate:a", 0.0, 0.4)
+
+func show_death_screen(killer_name: String, respawn_in: float) -> void:
+	_death_killer.text = "ELIMINATED BY %s" % killer_name
+	_respawn_left = respawn_in
+	_death_panel.visible = true
+
+func hide_death_screen() -> void:
+	_death_panel.visible = false
+
 func _on_hit_confirmed(dmg: float, killed: bool, headshot: bool) -> void:
 	_hitmarker.text = "✕" if not killed else "☠"
 	_hitmarker.add_theme_color_override("font_color",
@@ -364,10 +587,10 @@ func _on_hit_confirmed(dmg: float, killed: bool, headshot: bool) -> void:
 	var tw := _hitmarker.create_tween()
 	tw.tween_property(_hitmarker, "modulate:a", 0.0, 0.25)
 
-func _on_player_damaged(_amount: float, _from: DuelPlayer) -> void:
-	_vignette.color = Color(1, 0.1, 0.1, 0.18)
-	var tw := _vignette.create_tween()
-	tw.tween_property(_vignette, "color:a", 0.0, 0.35)
+func _on_player_damaged(amount: float, from: DuelPlayer) -> void:
+	_flash_a = clampf(0.22 + amount * 0.004, 0.0, 0.4)
+	if from and from != mm.player:
+		_dmg_events.append({"pos": from.global_position, "ttl": 1.2})
 
 func show_pause(p: bool) -> void:
 	_pause_menu.visible = p
@@ -375,6 +598,7 @@ func show_pause(p: bool) -> void:
 func show_match_end(player_won: bool) -> void:
 	var title: Label = _end_screen.get_meta("title")
 	var sub: Label = _end_screen.get_meta("subtitle")
+	var stats: Label = _end_screen.get_meta("stats")
 	if player_won:
 		title.text = "VICTORY"
 		title.add_theme_color_override("font_color", SOLANA)
@@ -383,21 +607,39 @@ func show_match_end(player_won: bool) -> void:
 		title.text = "DEFEAT"
 		title.add_theme_color_override("font_color", RED)
 		sub.text = "◎ -%.2f SOL  —  POT LOST" % GameState.stake_sol
+	var s := mm.player_stats
+	stats.text = "K/D %d/%d   ·   DMG %d   ·   ACC %d%%   ·   HS %d   ·   BEST STREAK %d" % [
+		mm.player_kills, mm.bot_kills, int(s.damage),
+		mini(100, int(100.0 * s.hits / maxi(1, s.shots))), s.headshots, s.best_streak]
 	_end_screen.visible = true
 
+# --- Drawing ----------------------------------------------------------------
+
 func _draw_crosshair() -> void:
-	if mm.phase == MatchManager.Phase.OVER or mm.paused:
+	if mm.phase == MatchManager.Phase.OVER or mm.paused or not mm.player.alive:
 		return
 	var w := mm.player.weapons
-	var spread_px := 6.0 + w._current_spread_rad(w.current_def()) * 600.0
-	var col := Color(1, 1, 1, 0.9)
+	var spread_px := 6.0 + w._current_spread_rad(w.current_def()) * 600.0 + _kill_flash * 10.0
+	var col := Color(1.0, 0.25, 0.2, 0.95) if _crosshair_hot else Color(1, 1, 1, 0.9)
 	var seg := 7.0
 	if mm.player.intent_aim and w.current_def().id == "sniper":
 		# Sniper scope: circle + cross
-		_crosshair.draw_arc(Vector2.ZERO, 60.0, 0, TAU, 48, Color(0, 0, 0, 0.9), 3.0)
-		_crosshair.draw_line(Vector2(-60, 0), Vector2(60, 0), Color(0, 0, 0, 0.9), 1.5)
-		_crosshair.draw_line(Vector2(0, -60), Vector2(0, 60), Color(0, 0, 0, 0.9), 1.5)
+		var scope_col := Color(0.8, 0.1, 0.1, 0.9) if _crosshair_hot else Color(0, 0, 0, 0.9)
+		_crosshair.draw_arc(Vector2.ZERO, 60.0, 0, TAU, 48, scope_col, 3.0)
+		_crosshair.draw_line(Vector2(-60, 0), Vector2(60, 0), scope_col, 1.5)
+		_crosshair.draw_line(Vector2(0, -60), Vector2(0, 60), scope_col, 1.5)
 		return
 	for dir in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		_crosshair.draw_line(dir * spread_px, dir * (spread_px + seg), col, 2.0)
 	_crosshair.draw_circle(Vector2.ZERO, 1.5, col)
+
+func _draw_dmg_ring() -> void:
+	if not mm.player.alive:
+		return
+	for e in _dmg_events:
+		var local: Vector3 = mm.player.global_transform.basis.inverse() \
+			* (e.pos - mm.player.global_position)
+		var ang := atan2(local.x, -local.z) - PI / 2.0
+		var a: float = clampf(e.ttl / 1.2, 0.0, 1.0)
+		_dmg_ring.draw_arc(Vector2.ZERO, 72.0, ang - 0.35, ang + 0.35, 14,
+			Color(1.0, 0.15, 0.1, 0.85 * a), 7.0)

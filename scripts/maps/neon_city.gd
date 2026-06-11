@@ -13,6 +13,9 @@ func _ready() -> void:
 	_ground()
 	_skyline()
 	_arena_cover()
+	_rooftop_walkway()
+	_back_alley()
+	_street_props()
 	_signage()
 	_streetlights()
 	add_rain()
@@ -100,6 +103,63 @@ func _arena_cover() -> void:
 	_ramp(Vector3(-12, 0, -4.2), 0.0)
 	_ramp(Vector3(12, 0, 4.2), PI)
 
+func _rooftop_walkway() -> void:
+	# Elevated catwalk hugging the north wall: high-ground route with
+	# neon-railed edge, reachable by stairs at both ends.
+	var deck := pbr_mat("metalplates006", 0.4, Color(0.45, 0.5, 0.8), 0.7, 0.6)
+	var dark := mat(Color(0.06, 0.06, 0.11), 0.6)
+	solid_box(Vector3(44, 0.5, 4.5), Vector3(0, 4.0, -24.5), deck)
+	# Support pillars
+	for x in [-20.0, -10.0, 0.0, 10.0, 20.0]:
+		solid_box(Vector3(0.5, 4.0, 0.5), Vector3(x, 2.0, -24.5), dark)
+	# Neon railing on the arena-facing edge (blocks accidental falls, reads from below)
+	solid_box(Vector3(44, 0.9, 0.15), Vector3(0, 4.7, -22.4), dark)
+	deco_box(Vector3(44, 0.1, 0.18), Vector3(0, 5.18, -22.4), glow(CYAN, 2.2))
+	# Stairs up at both ends, climbing toward the wall
+	stair_steps(Vector3(-19.2, 0, -19.0), 0.0, 8, 0.5, 0.95, 2.6, dark)
+	stair_steps(Vector3(19.2, 0, -19.0), 0.0, 8, 0.5, 0.95, 2.6, dark)
+	# Cover crates on the catwalk so it isn't a free sniper perch
+	var crate := pbr_mat("planks021", 0.5, Color(0.5, 0.45, 0.75), 0.9)
+	solid_box(Vector3(1.4, 1.2, 1.4), Vector3(-6, 4.85, -24.8), crate, 0.3)
+	solid_box(Vector3(1.4, 1.2, 1.4), Vector3(7, 4.85, -24.6), crate, -0.2)
+
+func _back_alley() -> void:
+	# Container row near the south wall carves out a flanking alley lane
+	var container := pbr_mat("corrugatedsteel005", 0.45, Color(0.3, 0.5, 0.55), 0.8, 0.4)
+	for s in [[Vector3(-10, 1.25, 18), 0.0], [Vector3(0, 1.25, 18), 0.0],
+			[Vector3(10, 1.25, 18), 0.0]]:
+		solid_box(Vector3(7, 2.5, 2.6), s[0], container, s[1])
+		deco_box(Vector3(7.05, 0.07, 2.65), (s[0] as Vector3) + Vector3(0, 1.3, 0),
+			glow([MAGENTA, CYAN][randi() % 2], 1.6), s[1])
+	# Alley mood: dim warm lights strung along the wall
+	for x in [-12.0, 0.0, 12.0]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.6, 0.3)
+		l.light_energy = 1.2
+		l.omni_range = 7.0
+		add_child(l)
+		l.position = Vector3(x, 3.2, 23.0)
+
+func _street_props() -> void:
+	# Vending machines: glowing front panels tucked against cover
+	var body := mat(Color(0.08, 0.09, 0.16), 0.5, 0.3)
+	for v in [[Vector3(-16.5, 0.9, 8.2), PI / 2, CYAN], [Vector3(16.5, 0.9, -8.2), -PI / 2, MAGENTA],
+			[Vector3(-3.2, 0.9, -16.2), 0.0, SOLANA_GREEN]]:
+		var pos := v[0] as Vector3
+		var yaw := v[1] as float
+		solid_box(Vector3(1.0, 1.8, 0.8), pos, body, yaw)
+		deco_box(Vector3(0.7, 1.4, 0.06), pos + Vector3(0, 0.1, -0.41).rotated(Vector3.UP, yaw),
+			glow(v[2], 1.8), yaw)
+	# Awnings over the vending spots
+	for a in [[Vector3(-16.5, 2.2, 8.2), PI / 2], [Vector3(16.5, 2.2, -8.2), -PI / 2]]:
+		deco_box(Vector3(1.8, 0.08, 1.4), (a[0] as Vector3) + Vector3(0, 0, -0.3)
+			.rotated(Vector3.UP, a[1]), mat(Color(0.7, 0.15, 0.35), 0.8), a[1])
+	# Floating holo ad boards inside the arena edges
+	for h in [[Vector3(-20, 6.5, -10), PI / 2, "ボーナス", CYAN, Vector3(0.16, 0, 0)],
+			[Vector3(20, 7.5, 12), -PI / 2, "勝利", MAGENTA, Vector3(-0.16, 0, 0)]]:
+		deco_box(Vector3(0.08, 1.8, 3.4), h[0], glow(Color(h[3], 0.25), 1.2))
+		flicker(neon_sign(h[2], (h[0] as Vector3) + (h[4] as Vector3), h[3], 180, h[1]))
+
 func _ramp(pos: Vector3, yaw: float) -> void:
 	var m := mat(Color(0.07, 0.07, 0.13), 0.6)
 	for i in 5:
@@ -148,4 +208,9 @@ func _spawns_and_waypoints() -> void:
 		Vector3(0, 0.2, 20), Vector3(-20, 0.2, 0), Vector3(20, 0.2, 0),
 		Vector3(-6, 0.2, 6), Vector3(6, 0.2, -6), Vector3(-18, 0.2, 18),
 		Vector3(18, 0.2, -18),
+		# Rooftop walkway route
+		Vector3(-19, 4.45, -22), Vector3(-10, 4.45, -24.5), Vector3(0, 4.45, -24.5),
+		Vector3(10, 4.45, -24.5), Vector3(19, 4.45, -22),
+		# Back alley lane
+		Vector3(-14, 0.2, 22), Vector3(0, 0.2, 22), Vector3(14, 0.2, 22),
 	]

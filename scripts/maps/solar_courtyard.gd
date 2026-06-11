@@ -12,6 +12,9 @@ func _ready() -> void:
 	_ground()
 	_monument()
 	_cover()
+	_arcade_access()
+	_fountain()
+	_market_stalls()
 	_palms()
 	_spawns_and_waypoints()
 
@@ -82,6 +85,68 @@ func _cover() -> void:
 			solid_box(Vector3(1.0, 3.6, 1.0), Vector3(x, 1.8, z), concrete)
 		solid_box(Vector3(2.4, 0.5, 20), Vector3(x, 3.85, 0), concrete)
 
+func _arcade_access() -> void:
+	# Make the covered walkway roofs a real high-ground route: stairs at the
+	# south ends, railings so you can hold the angle without sliding off.
+	var concrete := pbr_mat("concrete034", 0.3, Color(0.88, 0.86, 0.82), 0.95)
+	for x: float in [-20.0, 20.0]:
+		stair_steps(Vector3(x, 0, 18.4), 0.0, 8, 0.52, 0.95, 2.0, concrete)
+		# Inner railing with orange trim
+		var inner := x - signf(x) * 1.1
+		solid_box(Vector3(0.2, 0.7, 20), Vector3(inner, 4.45, 0), concrete)
+		deco_box(Vector3(0.24, 0.1, 20), Vector3(inner, 4.85, 0), mat(ORANGE, 0.6))
+
+func _fountain() -> void:
+	# Plaza fountain: octagonal basin, glassy water, light spray
+	var stone := pbr_mat("concrete034", 0.35, Color(0.85, 0.83, 0.78), 0.95)
+	var center := Vector3(0, 0, 14)
+	for i in 8:
+		var yaw := i * PI / 4
+		solid_box(Vector3(2.3, 0.8, 0.5), center + Vector3(0, 0.4, -2.6)
+			.rotated(Vector3.UP, yaw), stone, yaw)
+	var water := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 2.4
+	cyl.bottom_radius = 2.4
+	cyl.height = 0.5
+	water.mesh = cyl
+	water.material_override = mat(Color(0.3, 0.7, 0.9, 0.85), 0.05, 0.2)
+	water.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	add_child(water)
+	water.position = center + Vector3(0, 0.3, 0)
+	solid_box(Vector3(0.6, 1.6, 0.6), center + Vector3(0, 0.8, 0), stone)
+	var spray := GPUParticles3D.new()
+	spray.amount = 40
+	spray.lifetime = 1.0
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 14.0
+	pm.initial_velocity_min = 3.0
+	pm.initial_velocity_max = 4.5
+	pm.gravity = Vector3(0, -9.0, 0)
+	spray.process_material = pm
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.05, 0.12, 0.05)
+	var dm := mat(Color(0.75, 0.9, 1.0, 0.7), 0.1)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop.material = dm
+	spray.draw_pass_1 = drop
+	add_child(spray)
+	spray.position = center + Vector3(0, 1.7, 0)
+
+func _market_stalls() -> void:
+	var wood := pbr_mat("planks021", 0.5, Color(0.85, 0.75, 0.6), 0.9)
+	for s in [[Vector3(-13, 0, 5), 0.3, ORANGE], [Vector3(13, 0, -5), -0.4, SOLANA_GREEN],
+			[Vector3(5, 0, -13), 0.8, SOLANA_PURPLE]]:
+		var base := s[0] as Vector3
+		var yaw := s[1] as float
+		for corner in [Vector3(-1.1, 0, -0.9), Vector3(1.1, 0, -0.9),
+				Vector3(-1.1, 0, 0.9), Vector3(1.1, 0, 0.9)]:
+			solid_box(Vector3(0.15, 2.2, 0.15),
+				base + corner.rotated(Vector3.UP, yaw) + Vector3(0, 1.1, 0), wood, yaw)
+		deco_box(Vector3(2.8, 0.12, 2.2), base + Vector3(0, 2.3, 0), mat(s[2], 0.7), yaw)
+		solid_box(Vector3(1.8, 0.9, 0.9), base + Vector3(0, 0.45, 0), wood, yaw)
+
 func _palms() -> void:
 	var trunk := mat(Color(0.45, 0.33, 0.2), 0.9)
 	var frond := mat(Color(0.2, 0.5, 0.2), 0.8)
@@ -129,4 +194,7 @@ func _spawns_and_waypoints() -> void:
 		Vector3(10, 0.2, -10), Vector3(0, 0.2, -18), Vector3(0, 0.2, 18),
 		Vector3(-18, 0.2, 0), Vector3(18, 0.2, 0), Vector3(-5, 0.2, -5),
 		Vector3(5, 0.2, 5), Vector3(-16, 0.2, 16), Vector3(16, 0.2, -16),
+		# Arcade rooftops + stair approaches
+		Vector3(-20, 4.3, -6), Vector3(-20, 4.3, 6), Vector3(20, 4.3, -6),
+		Vector3(20, 4.3, 6), Vector3(-20, 0.2, 20), Vector3(20, 0.2, 20),
 	]

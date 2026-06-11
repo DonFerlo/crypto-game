@@ -12,6 +12,8 @@ var hud: HUD
 
 var player_kills := 0
 var bot_kills := 0
+var player_stats := _blank_stats()
+var bot_stats := _blank_stats()
 var time_left := 300.0
 var phase := Phase.COUNTDOWN
 var countdown := 3.0
@@ -71,6 +73,23 @@ func _spawn_fighters() -> void:
 	player.died.connect(_on_death)
 	bot.died.connect(_on_death)
 
+	for f: DuelPlayer in [player, bot]:
+		var s := stats_for(f)
+		f.weapons.fired.connect(func() -> void: s.shots += 1)
+		f.weapons.hit_confirmed.connect(
+			func(dmg: float, _killed: bool, headshot: bool) -> void:
+				s.hits += 1
+				s.damage += dmg
+				if headshot:
+					s.headshots += 1)
+
+static func _blank_stats() -> Dictionary:
+	return {"shots": 0, "hits": 0, "damage": 0.0, "headshots": 0,
+		"streak": 0, "best_streak": 0}
+
+func stats_for(p: DuelPlayer) -> Dictionary:
+	return player_stats if p == player else bot_stats
+
 func _process(delta: float) -> void:
 	match phase:
 		Phase.COUNTDOWN:
@@ -111,6 +130,11 @@ func _on_death(victim: DuelPlayer, killer: DuelPlayer) -> void:
 		return
 	var killer_name: String = killer.display_name if killer else "THE VOID"
 	hud.push_kill_feed(killer_name, victim.display_name, killer == player)
+	stats_for(victim).streak = 0
+	if killer and killer != victim:
+		var ks := stats_for(killer)
+		ks.streak += 1
+		ks.best_streak = maxi(ks.best_streak, ks.streak)
 	if victim == bot:
 		player_kills += 1
 		FX.play_2d(self, "res://audio/kill.wav")
@@ -125,10 +149,17 @@ func _on_death(victim: DuelPlayer, killer: DuelPlayer) -> void:
 		_end_match(false)
 		return
 
+	if victim == bot:
+		hud.show_kill_banner(victim.display_name, player_stats.streak)
+
 	var respawn_in := 2.5
+	if victim == player:
+		hud.show_death_screen(killer_name, respawn_in)
 	get_tree().create_timer(respawn_in).timeout.connect(func() -> void:
 		if phase == Phase.FIGHT:
-			victim.respawn(_pick_spawn(victim)))
+			victim.respawn(_pick_spawn(victim))
+			if victim == player:
+				hud.hide_death_screen())
 
 func _pick_spawn(for_player: DuelPlayer) -> Transform3D:
 	# Spawn far from the opponent

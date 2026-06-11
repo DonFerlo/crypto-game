@@ -197,6 +197,55 @@ func add_rain(area_size := 56.0, height := 16.0, amount := 700) -> void:
 	add_child(parts)
 	parts.position = Vector3(0, height, 0)
 
+func add_jump_pad(pos: Vector3, strength := 12.0, color := Color(0.2, 0.9, 1.0)) -> void:
+	var base := deco_box(Vector3(2.2, 0.16, 2.2), pos + Vector3(0, 0.08, 0), glow(color, 2.5))
+	var tw := base.create_tween().set_loops()
+	tw.tween_property(base, "scale", Vector3(0.88, 1.0, 0.88), 0.7) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(base, "scale", Vector3.ONE, 0.7) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 1.1
+	shape.height = 1.4
+	col.shape = shape
+	area.add_child(col)
+	add_child(area)
+	area.position = pos + Vector3(0, 0.7, 0)
+	area.body_entered.connect(func(body: Node3D) -> void:
+		if body is CharacterBody3D:
+			body.velocity.y = strength)
+	# Rising sparkle column so the pad reads from across the map
+	var parts := GPUParticles3D.new()
+	parts.amount = 24
+	parts.lifetime = 0.8
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.9, 0.05, 0.9)
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 4.0
+	pm.initial_velocity_min = 2.5
+	pm.initial_velocity_max = 4.0
+	pm.gravity = Vector3.ZERO
+	parts.process_material = pm
+	var spark := BoxMesh.new()
+	spark.size = Vector3(0.06, 0.06, 0.06)
+	spark.material = glow(color, 3.0)
+	parts.draw_pass_1 = spark
+	add_child(parts)
+	parts.position = pos + Vector3(0, 0.2, 0)
+
+func stair_steps(base: Vector3, yaw: float, count: int, rise: float,
+		run: float, width: float, material: Material) -> void:
+	# Steps climbing away from `base` along -Z of the given yaw.
+	for i in count:
+		solid_box(Vector3(width, rise, run + 0.1),
+			base + Vector3(0, rise * 0.5 + i * rise, -(i + 0.5) * run)
+				.rotated(Vector3.UP, yaw), material, yaw)
+
 func add_embers(area_size := 50.0, color := Color(1.0, 0.5, 0.1)) -> void:
 	var parts := GPUParticles3D.new()
 	parts.amount = 120

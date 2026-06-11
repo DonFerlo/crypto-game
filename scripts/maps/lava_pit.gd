@@ -65,6 +65,22 @@ func _arena() -> void:
 	for p in [Vector3(-26, 0, 0), Vector3(26, 0, 0), Vector3(0, 0, -26), Vector3(0, 0, 26)]:
 		solid_box(Vector3(6, 2.0, 6), p + Vector3(0, -1.0, 0), _rock)
 		deco_box(Vector3(6.1, 0.1, 6.1), p + Vector3(0, 0.04, 0), glow(LAVA_ORANGE, 1.2))
+	# Rock bridges to two of the islands — safe routes; the other two stay jumps
+	solid_box(Vector3(4.5, 0.4, 2.2), Vector3(21.5, -0.2, 0), _rock)
+	solid_box(Vector3(2.2, 0.4, 4.5), Vector3(0, -0.2, -21.5), _rock)
+	# Basalt column clusters: ascending steps up to a high vantage
+	for c in [[Vector3(-15, 0, 6), 1.0], [Vector3(15, 0, -6), -1.0]]:
+		var base := c[0] as Vector3
+		var dir := c[1] as float
+		for i in 3:
+			var h := 0.8 + i * 0.8
+			solid_box(Vector3(1.4, h, 1.4),
+				base + Vector3(i * 1.45 * dir, h * 0.5, i * 0.4 * dir), _rock, 0.2 * i)
+		deco_box(Vector3(1.5, 0.08, 1.5),
+			base + Vector3(2.9 * dir, 2.44, 0.8 * dir), glow(LAVA_ORANGE, 1.4))
+	# Lava geysers out in the moat: tall ember jets
+	for g in [Vector3(-24, -2.5, -18), Vector3(24, -2.5, 14), Vector3(8, -2.5, 26)]:
+		_geyser(g)
 	# Central raised SOL altar
 	solid_box(Vector3(7, 1.4, 7), Vector3(0, 0.7, 0), _rock)
 	solid_box(Vector3(2.4, 3.4, 2.4), Vector3(0, 3.0, 0), _rock)
@@ -77,6 +93,33 @@ func _arena() -> void:
 		solid_box(Vector3(2.6, 1.6, 2.6), s[0], _rock, s[1])
 		deco_box(Vector3(2.7, 0.08, 2.7),
 			(s[0] as Vector3) + Vector3(0, 0.84, 0), glow(LAVA_ORANGE, 1.0), s[1])
+
+func _geyser(pos: Vector3) -> void:
+	var parts := GPUParticles3D.new()
+	parts.amount = 60
+	parts.lifetime = 1.4
+	parts.preprocess = 1.0
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.6
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 6.0
+	pm.initial_velocity_min = 9.0
+	pm.initial_velocity_max = 14.0
+	pm.gravity = Vector3(0, -9.0, 0)
+	parts.process_material = pm
+	var spark := BoxMesh.new()
+	spark.size = Vector3(0.12, 0.25, 0.12)
+	spark.material = glow(LAVA_ORANGE, 3.5)
+	parts.draw_pass_1 = spark
+	add_child(parts)
+	parts.position = pos
+	var l := OmniLight3D.new()
+	l.light_color = LAVA_ORANGE
+	l.light_energy = 1.8
+	l.omni_range = 12.0
+	add_child(l)
+	l.position = pos + Vector3(0, 3.0, 0)
 
 func _rocks() -> void:
 	# Volcanic crags around the horizon
@@ -107,4 +150,6 @@ func _spawns_and_waypoints() -> void:
 		Vector3(9, 0.2, -9), Vector3(0, 0.2, -16), Vector3(0, 0.2, 16),
 		Vector3(-16, 0.2, 0), Vector3(16, 0.2, 0), Vector3(0, 1.6, 0),
 		Vector3(-14, 0.2, 14), Vector3(14, 0.2, -14),
+		# Bridged islands
+		Vector3(26, 0.3, 0), Vector3(0, 0.3, -26),
 	]
