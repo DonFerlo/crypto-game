@@ -37,17 +37,7 @@ func _ready() -> void:
 	get_tree().paused = false
 
 func _build_map() -> void:
-	match GameState.selected_map:
-		GameState.MapId.SKY_PLATFORM:
-			map = SkyPlatform.new()
-		GameState.MapId.SOLAR_COURTYARD:
-			map = SolarCourtyard.new()
-		GameState.MapId.ICY_OUTPOST:
-			map = IcyOutpost.new()
-		GameState.MapId.LAVA_PIT:
-			map = LavaPit.new()
-		_:
-			map = NeonCity.new()
+	map = MapBase.create(GameState.selected_map)
 	add_child(map)
 	# Bots contest items: pickup pads become roam targets
 	for p in map.pickups:

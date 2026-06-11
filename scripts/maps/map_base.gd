@@ -8,6 +8,21 @@ var waypoints: Array[Vector3] = []
 var pickups: Array[Pickup] = []
 var kill_y := -25.0  # falling below this = death
 
+## Factory shared by offline MatchManager and the dedicated server.
+## Uses load() so the base class has no compile-time dependency on subclasses.
+static func create(map_id: int) -> MapBase:
+	match map_id:
+		GameState.MapId.SKY_PLATFORM:
+			return load("res://scripts/maps/sky_platform.gd").new()
+		GameState.MapId.SOLAR_COURTYARD:
+			return load("res://scripts/maps/solar_courtyard.gd").new()
+		GameState.MapId.ICY_OUTPOST:
+			return load("res://scripts/maps/icy_outpost.gd").new()
+		GameState.MapId.LAVA_PIT:
+			return load("res://scripts/maps/lava_pit.gd").new()
+		_:
+			return load("res://scripts/maps/neon_city.gd").new()
+
 func add_pickup(type: Pickup.Type, pos: Vector3) -> void:
 	var p := Pickup.new()
 	p.type = type

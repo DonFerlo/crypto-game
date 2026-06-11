@@ -12,6 +12,9 @@ signal lobby_updated(challenge_list: Array)
 signal match_ready(map_id: int, slot: int, names: Array)        # on clients
 signal server_match_ready(peer_ids: Array, map_id: int)         # on server
 signal peer_left(peer_id: int)                                  # on server
+signal net_input(peer_id: int, data: Array)                     # on server
+signal net_snapshot(data: Array)                                # on client
+signal net_event(kind: int, args: Array)                        # on client
 
 enum Role { OFFLINE, SERVER, CLIENT }
 
@@ -25,6 +28,7 @@ var my_name := "PLAYER"
 var peers := {}        # peer_id -> {name: String, challenge_id: int, in_match: bool}
 var challenges := {}   # challenge_id -> {host: int, map: int}
 var _next_challenge_id := 1
+var _active_match: Node = null  # Phase 1: one match at a time per server
 
 func is_server() -> bool:
 	return role == Role.SERVER
@@ -148,6 +152,8 @@ func rpc_join_challenge(challenge_id: int) -> void:
 	var joiner := multiplayer.get_remote_sender_id()
 	if not challenges.has(challenge_id) or not peers.has(joiner):
 		return
+	if _active_match != null and is_instance_valid(_active_match):
+		return  # one match at a time in Phase 1 (shared physics world)
 	var host: int = challenges[challenge_id].host
 	if host == joiner or not peers.has(host) \
 			or peers[host].in_match or peers[joiner].in_match:
@@ -162,6 +168,10 @@ func rpc_join_challenge(challenge_id: int) -> void:
 	rpc_id(host, "rpc_match_setup", map_id, 0, names)
 	rpc_id(joiner, "rpc_match_setup", map_id, 1, names)
 	_broadcast_lobby()
+	var m := NetMatchServer.new()
+	m.setup([host, joiner], map_id, names)
+	_active_match = m
+	add_child(m)
 	server_match_ready.emit([host, joiner], map_id)
 
 func server_match_over(peer_ids: Array) -> void:
@@ -202,3 +212,19 @@ func rpc_lobby_state(challenge_list: Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func rpc_match_setup(map_id: int, slot: int, names: Array) -> void:
 	match_ready.emit(map_id, slot, names)
+
+# --- in-match plumbing (controllers live only on one side, so the RPC
+# endpoints live here on the always-present autoload and fan out as signals) --
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func rpc_input(data: Array) -> void:
+	if is_server():
+		net_input.emit(multiplayer.get_remote_sender_id(), data)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func rpc_snapshot(data: Array) -> void:
+	net_snapshot.emit(data)
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_event(kind: int, args: Array) -> void:
+	net_event.emit(kind, args)
