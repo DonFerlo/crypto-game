@@ -21,12 +21,12 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.015, 0.01, 0.045)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.25, 0.18, 0.45)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.32, 0.26, 0.55)
+	env.ambient_light_energy = 1.6
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.18, 0.08, 0.35)
-	env.fog_density = 0.012
-	setup_environment(env, Color(0.6, 0.5, 1.0), 0.25)
+	env.fog_density = 0.007
+	setup_environment(env, Color(0.65, 0.55, 1.0), 0.6)
 
 func _ground() -> void:
 	# Wet asphalt: low roughness so neon reflects
@@ -108,8 +108,8 @@ func _signage() -> void:
 			[Vector3(14, 7, -14), PURPLE], [Vector3(-14, 7, 14), SOLANA_GREEN]]:
 		var l := OmniLight3D.new()
 		l.light_color = c[1]
-		l.light_energy = 2.2
-		l.omni_range = 18.0
+		l.light_energy = 3.5
+		l.omni_range = 26.0
 		add_child(l)
 		l.position = c[0]
 

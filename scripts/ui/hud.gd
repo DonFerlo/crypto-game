@@ -78,33 +78,32 @@ func _process(_delta: float) -> void:
 
 func _build() -> void:
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_vignette = ColorRect.new()
-	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_vignette.color = Color(1, 0, 0, 0)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_vignette)
+	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_crosshair = Control.new()
-	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.draw.connect(_draw_crosshair)
 	root.add_child(_crosshair)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
 	_hitmarker = _label("", 26, Color(1, 1, 1, 0))
-	_hitmarker.set_anchors_preset(Control.PRESET_CENTER)
-	_hitmarker.position += Vector2(14, -30)
 	root.add_child(_hitmarker)
+	_hitmarker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hitmarker.position += Vector2(14, -42)
 
 	_center_msg = _label("3", 84, Color.WHITE)
-	_center_msg.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_center_msg.position = Vector2(-60, 140)
-	_center_msg.size = Vector2(120, 100)
 	_center_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_center_msg)
+	_center_msg.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_center_msg.position.y = 150
 
 	_build_top_panel(root)
 	_build_bottom_left(root)
@@ -139,8 +138,6 @@ func _label(text: String, size: int, color := Color.WHITE) -> Label:
 
 func _build_top_panel(root: Control) -> void:
 	var panel := _panel(root)
-	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	panel.position = Vector2(-150, 12)
 	panel.custom_minimum_size = Vector2(300, 0)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -166,11 +163,11 @@ func _build_top_panel(root: Control) -> void:
 	_skulls_bot = _label("", 16, RED)
 	skulls.add_child(_skulls_player)
 	skulls.add_child(_skulls_bot)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,
+		Control.PRESET_MODE_MINSIZE, 12)
 
 func _build_bottom_left(root: Control) -> void:
 	var panel := _panel(root)
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.position = Vector2(16, -190)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	panel.add_child(v)
@@ -232,6 +229,9 @@ func _build_bottom_left(root: Control) -> void:
 	_reload_label = _label("RELOADING", 14, Color(1.0, 0.8, 0.3))
 	v.add_child(_reload_label)
 	_reload_label.visible = false
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT,
+		Control.PRESET_MODE_MINSIZE, 16)
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 func _bar(color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
@@ -250,12 +250,13 @@ func _bar(color: Color) -> ProgressBar:
 
 func _build_kill_feed(root: Control) -> void:
 	_kill_feed = VBoxContainer.new()
-	_kill_feed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_kill_feed.position = Vector2(-330, 16)
 	_kill_feed.custom_minimum_size = Vector2(310, 0)
 	_kill_feed.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_kill_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_kill_feed)
+	_kill_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,
+		Control.PRESET_MODE_MINSIZE, 16)
+	_kill_feed.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 func _build_pause_menu(root: Control) -> void:
 	_pause_menu = _overlay(root, "PAUSED")
@@ -273,12 +274,12 @@ func _build_end_screen(root: Control) -> void:
 
 func _overlay(root: Control, title: String) -> Control:
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.01, 0.01, 0.05, 0.75)
 	root.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)

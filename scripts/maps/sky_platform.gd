@@ -29,8 +29,8 @@ func _environment() -> void:
 	setup_environment(env, Color(1.0, 0.96, 0.88), 1.3, Vector3(-0.7, -0.8, -0.3))
 
 func _platform() -> void:
-	var deck := mat(Color(0.12, 0.12, 0.2), 0.5, 0.4)
-	var dark := mat(Color(0.07, 0.07, 0.13), 0.6)
+	var deck := mat(Color(0.42, 0.44, 0.58), 0.55, 0.3)
+	var dark := mat(Color(0.16, 0.16, 0.28), 0.6)
 	# Hex-ish main deck out of rotated slabs
 	solid_box(Vector3(34, 2, 34), Vector3(0, -1, 0), deck)
 	solid_box(Vector3(34, 2, 34), Vector3(0, -1, 0), deck, PI / 4)
@@ -63,7 +63,7 @@ func _platform() -> void:
 		_stairs(pos, yaw)
 
 func _stairs(top: Vector3, yaw: float) -> void:
-	var m := mat(Color(0.1, 0.1, 0.17), 0.6)
+	var m := mat(Color(0.3, 0.31, 0.42), 0.6)
 	for i in 5:
 		solid_box(Vector3(2.0, 0.5, 0.9),
 			top + Vector3(0, -0.5 - i * 0.55, 1.8 + i * 0.8).rotated(Vector3.UP, yaw), m, yaw)

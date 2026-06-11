@@ -84,11 +84,11 @@ func _build_body() -> void:
 func _build_camera() -> void:
 	cam_pivot = Node3D.new()
 	cam_pivot.name = "CamPivot"
-	cam_pivot.position = Vector3(0, 1.45, 0)
+	cam_pivot.position = Vector3(0, 1.6, 0)
 	add_child(cam_pivot)
 	spring = SpringArm3D.new()
-	spring.spring_length = 2.6
-	spring.position = Vector3(0.55, 0.1, 0)
+	spring.spring_length = 3.2
+	spring.position = Vector3(0.75, 0.25, 0)
 	spring.collision_mask = 1
 	spring.margin = 0.12
 	cam_pivot.add_child(spring)
@@ -267,9 +267,9 @@ func _update_camera_feel(delta: float) -> void:
 	elif _horizontal_speed() > WALK_SPEED + 0.5:
 		target_fov = _base_fov + 7.0
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
-	var target_x := 0.55 if not intent_aim else 0.42
+	var target_x := 0.75 if not intent_aim else 0.55
 	spring.position.x = lerpf(spring.position.x, target_x, 10.0 * delta)
-	var target_len := 2.6 if not intent_aim else 1.4
+	var target_len := 3.2 if not intent_aim else 1.6
 	spring.spring_length = lerpf(spring.spring_length, target_len, 10.0 * delta)
 
 func apply_recoil(pitch_kick: float, yaw_kick: float) -> void:

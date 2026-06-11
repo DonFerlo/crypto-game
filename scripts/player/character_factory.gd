@@ -72,6 +72,7 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	sol.pixel_size = 0.002
 	sol.modulate = Color(0.12, 0.12, 0.18)
 	sol.position = Vector3(0, 0.66, -0.42)
+	sol.double_sided = false
 	sol.rotation.y = PI
 	root.add_child(sol)
 	# Head: dark penguin head with hood rim
@@ -124,6 +125,7 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	sol.pixel_size = 0.002
 	sol.modulate = Color(0.35, 0.85, 0.55)
 	sol.position = Vector3(0, 0.66, -0.40)
+	sol.double_sided = false
 	sol.rotation.y = PI
 	root.add_child(sol)
 	# Frog head

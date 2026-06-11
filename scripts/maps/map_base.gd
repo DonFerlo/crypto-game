@@ -58,6 +58,7 @@ func neon_sign(text: String, pos: Vector3, color: Color, size := 220, yaw := 0.0
 	label.modulate = color
 	label.outline_size = 18
 	label.outline_modulate = Color(color, 0.35)
+	label.double_sided = false
 	add_child(label)
 	label.position = pos
 	label.rotation.y = yaw
