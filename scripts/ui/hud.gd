@@ -13,7 +13,9 @@ const SOLANA := Color(0.08, 0.94, 0.65)
 const RED := Color(1.0, 0.3, 0.25)
 const LOW_HP := 30.0
 
-var mm: MatchManager
+# Duck-typed: MatchManager offline, NetMatchClient online. Both expose
+# player/bot/phase/countdown/time_left/paused/scores/stats + the menu calls.
+var mm
 
 var _hp_bar: ProgressBar
 var _shield_bar: ProgressBar
@@ -54,7 +56,7 @@ var _fps_timer := 0.0
 var _pause_menu: Control
 var _end_screen: Control
 
-func setup(manager: MatchManager) -> void:
+func setup(manager) -> void:
 	mm = manager
 	process_mode = Node.PROCESS_MODE_ALWAYS
 

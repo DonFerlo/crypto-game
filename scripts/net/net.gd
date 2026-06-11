@@ -209,8 +209,11 @@ func _send_lobby_to(id: int) -> void:
 func rpc_lobby_state(challenge_list: Array) -> void:
 	lobby_updated.emit(challenge_list)
 
+var pending_match := {}  # {map, slot, names} — read by NetMatchClient._ready
+
 @rpc("authority", "call_remote", "reliable")
 func rpc_match_setup(map_id: int, slot: int, names: Array) -> void:
+	pending_match = {"map": map_id, "slot": slot, "names": names}
 	match_ready.emit(map_id, slot, names)
 
 # --- in-match plumbing (controllers live only on one side, so the RPC
