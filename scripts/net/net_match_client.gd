@@ -29,7 +29,12 @@ var bot_stats := MatchManager._blank_stats()
 var _seq := 0
 var _snaps: Array = []     # puppet history: {t, pos, yaw, pitch}
 
+# Test harness: --netbot makes a BotBrain pilot this client (headless e2e test)
+var bot_pilot := false
+var _bot_fired := false
+
 func _ready() -> void:
+	bot_pilot = OS.get_cmdline_user_args().has("--netbot")
 	var pm: Dictionary = Net.pending_match
 	my_slot = pm.slot
 	time_left = GameState.match_time_limit
@@ -64,6 +69,13 @@ func _ready() -> void:
 	hud.setup(self)
 	add_child(hud)
 
+	if bot_pilot:
+		player.control_mode = DuelPlayer.ControlMode.DRIVEN
+		var brain := BotBrain.new()
+		brain.setup(player, bot, map.waypoints, GameState.bot_difficulty)
+		player.add_child(brain)
+		player.weapons.fired.connect(func() -> void: _bot_fired = true)
+
 	_set_combat_enabled(false)
 	Net.net_snapshot.connect(_on_snapshot)
 	Net.net_event.connect(_on_event)
@@ -89,12 +101,32 @@ func _physics_process(_delta: float) -> void:
 	if phase != MatchManager.Phase.FIGHT or not player.alive:
 		return
 	_seq += 1
-	Net.rpc_id(1, "rpc_input", NetMsg.pack_input(_seq,
-		Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Vector2.ZERO,
-		player.look_yaw, player.look_pitch,
-		NetMsg.buttons_from_input(player.weapons)
-			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else 0))
+	var mv := Vector2.ZERO
+	var buttons := 0
+	if bot_pilot:
+		mv = player.intent_move
+		buttons = _buttons_from_intents()
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		mv = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		buttons = NetMsg.buttons_from_input(player.weapons)
+	Net.rpc_id(1, "rpc_input",
+		NetMsg.pack_input(_seq, mv, player.look_yaw, player.look_pitch, buttons))
+
+func _buttons_from_intents() -> int:
+	var b := 0
+	if player.intent_jump:
+		b |= NetMsg.BTN_JUMP
+	if player.intent_sprint:
+		b |= NetMsg.BTN_SPRINT
+	if player.intent_crouch:
+		b |= NetMsg.BTN_CROUCH
+	if player.intent_aim:
+		b |= NetMsg.BTN_AIM
+	if _bot_fired:
+		b |= NetMsg.BTN_FIRE
+		_bot_fired = false
+	b |= (player.weapons.current + 1) << NetMsg.SLOT_SHIFT
+	return b
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and phase != MatchManager.Phase.OVER:
