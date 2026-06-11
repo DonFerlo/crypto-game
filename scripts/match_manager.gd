@@ -30,7 +30,8 @@ func _ready() -> void:
 	for p in map.pickups:
 		p.taken.connect(func(by: DuelPlayer, t: Pickup.Type) -> void:
 			hud.push_pickup_feed(Pickup.NAMES[t], by == player, Pickup.COLORS[t]))
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	phase = Phase.COUNTDOWN
 	countdown = 3.0
 	get_tree().paused = false
@@ -122,7 +123,7 @@ func _set_combat_enabled(enabled: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and phase != Phase.OVER:
 		_toggle_pause()
-	elif event is InputEventMouseButton and not paused and phase == Phase.FIGHT:
+	elif event is InputEventMouseButton and not paused and phase != Phase.OVER:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _toggle_pause() -> void:
