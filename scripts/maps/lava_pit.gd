@@ -112,6 +112,15 @@ func _cover_pass() -> void:
 		cover_low(r[0], r[1], _rock, 3.6)
 		deco_box(Vector3(3.5, 0.06, 0.12),
 			(r[0] as Vector3) + Vector3(0, 0.67, 0), glow(LAVA_ORANGE, 1.2), r[1])
+	# Collapsed rock-wall corners: full hiding spots
+	l_wall(Vector3(-8, 0, 12), 1.2, _rock, 4.0, 3.0)
+	l_wall(Vector3(8, 0, -12), 1.2 + PI, _rock, 4.0, 3.0)
+	# Rubble scatter filling the rest of the basin
+	scatter_cover(_rock, 1111, 12, 5.5, 17.0, [
+		Vector3(-16, 0, -16), Vector3(16, 0, 16), Vector3(-16, 0, 16),
+		Vector3(16, 0, -16), Vector3(-15, 0, 6), Vector3(15, 0, -6),
+		Vector3(-9, 0, -9), Vector3(9, 0, 9), Vector3(-9, 0, 9),
+		Vector3(9, 0, -9)])
 
 func _geyser(pos: Vector3) -> void:
 	var parts := GPUParticles3D.new()

@@ -83,6 +83,17 @@ func _cover_pass() -> void:
 		cover_full(f[0], f[1], _ice_dark, 2.6)
 		deco_box(Vector3(2.7, 0.1, 0.95),
 			(f[0] as Vector3) + Vector3(0, 2.66, 0), glow(ICE_BLUE, 1.4), f[1])
+	# Collapsed ice-wall corners to hide inside
+	l_wall(Vector3(-10, 0, 16), -0.4, _ice_dark, 4.0, 3.0)
+	l_wall(Vector3(10, 0, -16), PI - 0.4, _ice_dark, 4.0, 3.0)
+	# Ice-block scatter across the outer fields; the center sniper lane and
+	# the outpost approach stay clear on purpose
+	scatter_cover(_ice, 4242, 14, 6.0, 22.0, [
+		Vector3(0, 0, -16), Vector3(0, 0, -8), Vector3(0, 0, 0),
+		Vector3(0, 0, 8), Vector3(0, 0, 16), Vector3(0, 0, 20),
+		Vector3(0, 0, -20), Vector3(-18, 0, -18), Vector3(18, 0, 18),
+		Vector3(-14, 0, 22), Vector3(6, 0, 26), Vector3(-22, 0, 0),
+		Vector3(22, 0, 0)])
 
 func _monolith() -> void:
 	# Frozen SOL monolith glowing through the ice

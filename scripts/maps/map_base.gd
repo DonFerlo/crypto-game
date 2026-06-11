@@ -250,6 +250,51 @@ func cover_mid(pos: Vector3, yaw: float, material: Material, length := 2.6) -> v
 func cover_full(pos: Vector3, yaw: float, material: Material, length := 2.2) -> void:
 	solid_box(Vector3(length, 2.6, 0.9), pos + Vector3(0, 1.3, 0), material, yaw)
 
+# L-shaped wall pair: a real hiding spot — stand inside the corner and you
+# are invisible from two directions, with a corner to peek around.
+func l_wall(pos: Vector3, yaw: float, material: Material,
+		arm_a := 4.0, arm_b := 3.0, height := 2.6) -> void:
+	solid_box(Vector3(arm_a, height, 0.5),
+		pos + Vector3(arm_a * 0.5, height * 0.5, 0).rotated(Vector3.UP, yaw), material, yaw)
+	solid_box(Vector3(0.5, height, arm_b),
+		pos + Vector3(0, height * 0.5, arm_b * 0.5).rotated(Vector3.UP, yaw), material, yaw)
+
+# Seeded scatter of crouch/stand-height blocks across a ring of the arena.
+# Skips keep_clear spots (spawns, lanes, landmarks) and self-spaces so the
+# result is dense but walkable.
+func scatter_cover(material: Material, seed_val: int, count: int,
+		min_r: float, max_r: float, keep_clear: Array = [], clear_r := 4.0) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var placed: Array[Vector3] = []
+	var attempts := 0
+	while placed.size() < count and attempts < count * 30:
+		attempts += 1
+		var ang := rng.randf() * TAU
+		var r := rng.randf_range(min_r, max_r)
+		var pos := Vector3(cos(ang) * r, 0, sin(ang) * r)
+		var ok := true
+		for kc: Vector3 in keep_clear:
+			if Vector2(pos.x, pos.z).distance_to(Vector2(kc.x, kc.z)) < clear_r:
+				ok = false
+				break
+		for pp in placed:
+			if pos.distance_to(pp) < 3.2:
+				ok = false
+				break
+		if not ok:
+			continue
+		placed.append(pos)
+		var yaw := rng.randf() * TAU
+		if rng.randf() < 0.35:
+			# Mid wall segment (stand-and-shoot-over height)
+			solid_box(Vector3(rng.randf_range(2.0, 3.0), 1.35, 0.6),
+				pos + Vector3(0, 0.675, 0), material, yaw)
+		else:
+			var s := rng.randf_range(1.1, 1.7)
+			var h := rng.randf_range(0.9, 1.6)
+			solid_box(Vector3(s, h, s), pos + Vector3(0, h * 0.5, 0), material, yaw)
+
 func stair_steps(base: Vector3, yaw: float, count: int, rise: float,
 		run: float, width: float, material: Material) -> void:
 	# Steps climbing away from `base` along -Z of the given yaw.

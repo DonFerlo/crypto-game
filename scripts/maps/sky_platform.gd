@@ -85,6 +85,10 @@ func _platform() -> void:
 	for l in [[Vector3(-11, 0, 4), 0.3], [Vector3(11, 0, -4), 0.3],
 			[Vector3(-4, 0, 11), 1.3], [Vector3(4, 0, -11), 1.3]]:
 		cover_low(l[0], l[1], dark, 2.6)
+	# Cargo scatter over the deck so every push has a duck spot
+	scatter_cover(dark, 909, 10, 4.0, 13.0, [
+		Vector3(-6, 0, 6), Vector3(6, 0, -6), Vector3(-8, 0, 0),
+		Vector3(8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8)], 3.2)
 	# Extra rim cover so the rim isn't a free sniper highway
 	for i in 8:
 		var yaw := i * PI / 4 + PI / 8

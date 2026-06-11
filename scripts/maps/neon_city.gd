@@ -128,6 +128,17 @@ func _cover_pass() -> void:
 		deco_box(Vector3(2.3, 0.5, 0.06),
 			(k[0] as Vector3) + Vector3(0, 2.1, 0.48).rotated(Vector3.UP, k[1]),
 			glow(k[2], 2.0), k[1])
+	# Ruined building shells: corners you can fully disappear into
+	var shell := pbr_mat("concrete034", 0.3, Color(0.4, 0.42, 0.65), 0.95)
+	l_wall(Vector3(10, 0, 14), PI + 0.2, shell, 4.5, 3.5)
+	l_wall(Vector3(-10, 0, -14), 0.2, shell, 4.5, 3.5)
+	# Dense junk scatter: crates and wall chunks through the whole arena
+	var crate := pbr_mat("planks021", 0.5, Color(0.5, 0.45, 0.75), 0.9)
+	scatter_cover(crate, 2024, 16, 6.0, 21.0, [
+		Vector3(-22, 0, -22), Vector3(22, 0, 22), Vector3(-22, 0, 22),
+		Vector3(22, 0, -22), Vector3(-19, 0, -21), Vector3(19, 0, -21),
+		Vector3(-16.5, 0, 8.2), Vector3(16.5, 0, -8.2), Vector3(-12, 0, -4.2),
+		Vector3(12, 0, 4.2)])
 
 func _rooftop_walkway() -> void:
 	# Elevated catwalk hugging the north wall: high-ground route with

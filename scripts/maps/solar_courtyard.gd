@@ -116,6 +116,14 @@ func _cover_pass() -> void:
 		cover_mid(c, atan2(-c.x, c.z), hedge, 2.8)
 		solid_box(Vector3(3.0, 0.35, 0.8), c + Vector3(0, 0.175, 0), stone,
 			atan2(-c.x, c.z))
+	# Garden ruin walls: enclosed corners to hide in
+	l_wall(Vector3(-11, 0, 13), -0.3, stone, 4.0, 3.0)
+	l_wall(Vector3(11, 0, -13), PI - 0.3, stone, 4.0, 3.0)
+	# Crate + rubble scatter across the plaza
+	scatter_cover(wood, 777, 14, 6.0, 18.0, [
+		Vector3(0, 0, 14), Vector3(-13, 0, 5), Vector3(13, 0, -5),
+		Vector3(5, 0, -13), Vector3(-10, 0, -10), Vector3(10, 0, 10),
+		Vector3(-10, 0, 10), Vector3(10, 0, -10)])
 
 func _arcade_access() -> void:
 	# Make the covered walkway roofs a real high-ground route: stairs at the
