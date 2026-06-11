@@ -31,7 +31,7 @@ func _environment() -> void:
 	setup_environment(env, Color(1.0, 0.95, 0.85), 1.5, Vector3(-0.6, -0.75, -0.45))
 
 func _ground() -> void:
-	var concrete := bumpy_mat(Color(0.58, 0.56, 0.52), 0.85, 0.0, 0.3, 8.0)
+	var concrete := pbr_mat("pavingstones070", 0.3, Color(0.95, 0.93, 0.88), 0.95)
 	solid_box(Vector3(52, 1, 52), Vector3(0, -0.5, 0), concrete)
 	# Tile seams
 	var seam := mat(Color(0.45, 0.43, 0.4), 0.9)
@@ -39,7 +39,7 @@ func _ground() -> void:
 		deco_box(Vector3(48, 0.02, 0.15), Vector3(0, 0.012, i * 10.0), seam)
 		deco_box(Vector3(0.15, 0.02, 48), Vector3(i * 10.0, 0.012, 0), seam)
 	# Perimeter walls with orange trim
-	var wall := bumpy_mat(Color(0.62, 0.6, 0.55), 0.85, 0.0, 0.25, 4.0)
+	var wall := pbr_mat("concrete034", 0.28, Color(0.92, 0.9, 0.85), 0.95)
 	for side in 4:
 		var yaw := side * PI / 2
 		var offset := Vector3(0, 0, -26).rotated(Vector3.UP, yaw)
@@ -48,7 +48,7 @@ func _ground() -> void:
 
 func _monument() -> void:
 	# The big SOL banner tower from the key art
-	var concrete := bumpy_mat(Color(0.55, 0.53, 0.5), 0.8, 0.0, 0.3, 3.0)
+	var concrete := pbr_mat("concrete034", 0.3, Color(0.88, 0.86, 0.82), 0.95)
 	solid_box(Vector3(6, 12, 2), Vector3(0, 6, 0), concrete)
 	deco_box(Vector3(6.2, 0.4, 2.2), Vector3(0, 12.2, 0), mat(ORANGE, 0.6))
 	var banner := mat(Color(0.07, 0.09, 0.16), 0.5)
@@ -63,9 +63,9 @@ func _monument() -> void:
 		neon_sign("SOL", Vector3(0, 5.6, z), Color.WHITE, 280, yaw)
 
 func _cover() -> void:
-	var crate_o := mat(ORANGE, 0.7)
-	var crate_w := bumpy_mat(Color(0.5, 0.42, 0.3), 0.85, 0.0, 0.4, 2.0)
-	var concrete := bumpy_mat(Color(0.55, 0.53, 0.5), 0.8, 0.0, 0.3, 3.0)
+	var crate_o := pbr_mat("corrugatedsteel005", 0.5, Color(1.0, 0.6, 0.2), 0.7, 0.3)
+	var crate_w := pbr_mat("planks021", 0.5, Color(1.0, 0.92, 0.8), 0.95)
+	var concrete := pbr_mat("concrete034", 0.3, Color(0.88, 0.86, 0.82), 0.95)
 	# Low planters / blocks giving mid-range angles
 	for s in [[Vector3(-10, 0.7, -10), 0.2], [Vector3(10, 0.7, 10), 0.2],
 			[Vector3(-10, 0.7, 10), -0.3], [Vector3(10, 0.7, -10), -0.3]]:

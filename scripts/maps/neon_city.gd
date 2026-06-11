@@ -32,7 +32,7 @@ func _environment() -> void:
 
 func _ground() -> void:
 	# Wet asphalt: mirror-low roughness so SSR reflects every neon sign
-	var asphalt := bumpy_mat(Color(0.045, 0.045, 0.085), 0.12, 0.25, 0.25, 10.0)
+	var asphalt := pbr_mat("asphalt010", 0.22, Color(0.5, 0.52, 0.7), 0.25, 0.15)
 	solid_box(Vector3(56, 1, 56), Vector3(0, -0.5, 0), asphalt)
 	# Glowing street grid lines
 	for i in range(-2, 3):
@@ -73,10 +73,10 @@ func _skyline() -> void:
 			flicker(board)
 
 func _arena_cover() -> void:
-	var container := mat(Color(0.06, 0.07, 0.12), 0.55, 0.3)
-	var crate := mat(Color(0.1, 0.08, 0.16), 0.7)
+	var container := pbr_mat("corrugatedsteel005", 0.45, Color(0.35, 0.4, 0.65), 0.8, 0.4)
+	var crate := pbr_mat("planks021", 0.5, Color(0.5, 0.45, 0.75), 0.9)
 	# Central raised block with neon trim (the mid-fight platform)
-	solid_box(Vector3(8, 1.2, 8), Vector3(0, 0.6, 0), container)
+	solid_box(Vector3(8, 1.2, 8), Vector3(0, 0.6, 0), pbr_mat("metalplates006", 0.4, Color(0.55, 0.6, 0.85), 0.7, 0.6))
 	deco_box(Vector3(8.1, 0.08, 8.1), Vector3(0, 1.22, 0), glow(SOLANA_GREEN, 2.2))
 	solid_box(Vector3(3, 2.4, 3), Vector3(0, 2.4, 0), crate)
 	# Shipping containers (long cover lanes)

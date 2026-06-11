@@ -104,6 +104,26 @@ func setup_environment(env: Environment, sun_color := Color(0.8, 0.85, 1.0),
 		add_child(sun)
 		sun.look_at_from_position(Vector3.ZERO - sun_angle * 30.0, Vector3.ZERO, Vector3.UP)
 
+## Loads an ambientCG PBR set from assets/textures (triplanar so it maps
+## cleanly onto procedural boxes regardless of their UVs / size).
+static func pbr_mat(tex: String, uv_scale := 0.25, tint := Color.WHITE,
+		rough := 1.0, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	var base := "res://assets/textures/%s" % tex
+	m.albedo_texture = load(base + "_color.jpg")
+	if ResourceLoader.exists(base + "_normalgl.jpg"):
+		m.normal_enabled = true
+		m.normal_texture = load(base + "_normalgl.jpg")
+		m.normal_scale = 1.0
+	if ResourceLoader.exists(base + "_roughness.jpg"):
+		m.roughness_texture = load(base + "_roughness.jpg")
+	m.roughness = rough
+	m.metallic = metal
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * uv_scale
+	return m
+
 static var _noise_tex: NoiseTexture2D
 
 static func noise_texture() -> NoiseTexture2D:

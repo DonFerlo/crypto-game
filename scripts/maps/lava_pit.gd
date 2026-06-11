@@ -11,7 +11,7 @@ var _rock: StandardMaterial3D
 
 func _ready() -> void:
 	kill_y = -2.6  # touching the lava is death
-	_rock = bumpy_mat(Color(0.16, 0.12, 0.11), 0.9, 0.0, 0.7, 5.0)
+	_rock = pbr_mat("rock035", 0.3, Color(0.55, 0.42, 0.38), 0.95)
 	_environment()
 	_lava_floor()
 	_arena()

@@ -9,6 +9,23 @@ static func _mat(color: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D
 	m.albedo_color = color
 	m.roughness = rough
 	m.metallic = metal
+	# Soft rim so characters pop from the background like stylized game mascots
+	m.rim_enabled = true
+	m.rim = 0.12
+	m.rim_tint = 0.4
+	return m
+
+static func _cloth(color: Color) -> StandardMaterial3D:
+	# Hoodie fabric: real knit normal map, triplanar so it wraps the spheres
+	var m := _mat(color, 0.92)
+	var base := "res://assets/textures/fabric030"
+	if ResourceLoader.exists(base + "_normalgl.jpg"):
+		# Normal map only: keeps the hoodie's color clean with a fine knit weave
+		m.normal_enabled = true
+		m.normal_texture = load(base + "_normalgl.jpg")
+		m.normal_scale = 0.8
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * 5.0
 	return m
 
 static func _glow_mat(color: Color, energy := 2.0) -> StandardMaterial3D:
@@ -68,12 +85,16 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	root.name = "Penguin"
 	var dark := _mat(Color(0.08, 0.09, 0.14), 0.6)
 	var white := _mat(Color(0.95, 0.95, 0.94), 0.75)
-	var hoodie := _mat(hoodie_color, 0.85)
+	var hoodie := _cloth(hoodie_color)
 	var orange := _mat(Color(0.95, 0.55, 0.12), 0.5)
 	var black := _mat(Color(0.03, 0.03, 0.04), 0.25)
 
 	# Hoodie body (chibi torso)
 	_sphere(root, 0.42, Vector3(0, 0.62, 0), hoodie, Vector3(1.0, 1.05, 0.9))
+	# Kangaroo pocket + drawstrings
+	_box(root, Vector3(0.34, 0.18, 0.1), Vector3(0, 0.42, -0.345), hoodie)
+	_cyl(root, 0.012, 0.16, Vector3(-0.08, 0.86, -0.37), white)
+	_cyl(root, 0.012, 0.16, Vector3(0.08, 0.86, -0.37), white)
 	# Belly patch
 	_sphere(root, 0.30, Vector3(0, 0.58, -0.20), white, Vector3(0.85, 0.9, 0.45))
 	# "SOL" print on the chest
@@ -86,9 +107,14 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	sol.double_sided = false
 	sol.rotation.y = PI
 	root.add_child(sol)
-	# Head: dark penguin head with hood rim
+	# Head: dark penguin head inside the hood
 	_sphere(root, 0.34, Vector3(0, 1.18, 0), dark)
 	_sphere(root, 0.36, Vector3(0, 1.16, 0.10), hoodie, Vector3(1.0, 0.95, 0.85))
+	var hood_rim := TorusMesh.new()
+	hood_rim.inner_radius = 0.26
+	hood_rim.outer_radius = 0.34
+	var rim := _add(root, hood_rim, Vector3(0, 1.2, -0.18), hoodie)
+	rim.rotation.x = PI / 2 - 0.25
 	# Face patch
 	_sphere(root, 0.24, Vector3(0, 1.18, -0.16), white, Vector3(0.95, 0.8, 0.6))
 	# Beak
@@ -109,6 +135,9 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	var ra := _cyl(root, 0.085, 0.5, Vector3(0.30, 0.78, -0.28), hoodie)
 	ra.rotation.x = -PI / 2.2
 	ra.rotation.z = -0.25
+	# Flipper hands on the grip
+	_sphere(root, 0.07, Vector3(-0.18, 0.93, -0.52), dark)
+	_sphere(root, 0.07, Vector3(0.10, 0.90, -0.60), dark)
 	# Legs + sneakers (hip-pivoted for walk cycle)
 	_leg(root, -0.15, dark, white)
 	_leg(root, 0.15, dark, white)
@@ -121,13 +150,21 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	root.name = "Frog"
 	var green := _mat(Color(0.32, 0.62, 0.22), 0.7)
 	var green_dark := _mat(Color(0.22, 0.45, 0.16), 0.75)
-	var hoodie := _mat(hoodie_color, 0.85)
+	var hoodie := _cloth(hoodie_color)
 	var white := _mat(Color(0.95, 0.95, 0.92), 0.6)
 	var black := _mat(Color(0.04, 0.04, 0.05), 0.3)
 	var red := _mat(Color(0.75, 0.3, 0.32), 0.7)
+	var gold := _mat(Color(0.95, 0.78, 0.25), 0.25, 0.9)
 
 	# Hoodie body
 	_sphere(root, 0.42, Vector3(0, 0.62, 0), hoodie, Vector3(1.0, 1.05, 0.9))
+	# Kangaroo pocket + gold chain
+	_box(root, Vector3(0.34, 0.18, 0.1), Vector3(0, 0.42, -0.34), hoodie)
+	var chain := TorusMesh.new()
+	chain.inner_radius = 0.20
+	chain.outer_radius = 0.235
+	var ch := _add(root, chain, Vector3(0, 0.88, -0.13), gold)
+	ch.rotation.x = PI / 2 - 0.5
 	var sol := Label3D.new()
 	sol.text = "SOL"
 	sol.font_size = 96
@@ -137,8 +174,12 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	sol.double_sided = false
 	sol.rotation.y = PI
 	root.add_child(sol)
-	# Frog head
+	# Frog head with hood draped behind it
 	_sphere(root, 0.34, Vector3(0, 1.16, 0), green, Vector3(1.05, 0.9, 1.0))
+	_sphere(root, 0.36, Vector3(0, 1.12, 0.14), hoodie, Vector3(1.0, 0.9, 0.8))
+	# Heavy eyelids for the classic deadpan look
+	_sphere(root, 0.095, Vector3(-0.15, 1.47, -0.12), green_dark, Vector3(1.0, 0.55, 1.0))
+	_sphere(root, 0.095, Vector3(0.15, 1.47, -0.12), green_dark, Vector3(1.0, 0.55, 1.0))
 	# Eye bulges on top
 	_sphere(root, 0.13, Vector3(-0.15, 1.42, -0.08), green_dark)
 	_sphere(root, 0.13, Vector3(0.15, 1.42, -0.08), green_dark)

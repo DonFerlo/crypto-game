@@ -11,8 +11,8 @@ var _ice: StandardMaterial3D
 var _ice_dark: StandardMaterial3D
 
 func _ready() -> void:
-	_ice = bumpy_mat(Color(0.48, 0.7, 0.92), 0.15, 0.0, 0.5, 3.0)
-	_ice_dark = bumpy_mat(Color(0.22, 0.38, 0.62), 0.3, 0.0, 0.5, 3.0)
+	_ice = pbr_mat("ice004", 0.3, Color(0.6, 0.8, 1.0), 0.25)
+	_ice_dark = pbr_mat("ice004", 0.4, Color(0.3, 0.48, 0.75), 0.45)
 	_environment()
 	_ground()
 	_lanes()
@@ -41,7 +41,7 @@ func _environment() -> void:
 
 func _ground() -> void:
 	# Packed snow with icy (reflective) patches
-	var snow := bumpy_mat(Color(0.68, 0.78, 0.9), 0.45, 0.0, 0.35, 9.0)
+	var snow := pbr_mat("snow006", 0.3, Color(0.85, 0.9, 1.0), 0.7)
 	solid_box(Vector3(56, 1, 56), Vector3(0, -0.5, 0), snow)
 	var slick := mat(Color(0.7, 0.85, 0.95), 0.06, 0.1)
 	for p in [Vector3(-8, 0.01, 4), Vector3(9, 0.01, -6), Vector3(0, 0.01, 14)]:
