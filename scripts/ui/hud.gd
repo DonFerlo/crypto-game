@@ -87,7 +87,7 @@ func _process(delta: float) -> void:
 		_center_msg.visible = mm.time_left > GameState.match_time_limit - 1.0
 	else:
 		_center_msg.visible = false
-	var t := int(mm.time_left)
+	var t: int = int(mm.time_left)
 	_timer_label.text = "%02d:%02d" % [floori(t / 60.0), t % 60]
 	if mm.player.overdrive_left > 0.0:
 		_overdrive_label.text = "⚡ OVERDRIVE %.1f" % mm.player.overdrive_left
@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 # --- Per-frame state --------------------------------------------------------
 
 func _update_ammo_state() -> void:
-	var w := mm.player.weapons
+	var w: WeaponManager = mm.player.weapons
 	if w.is_reloading():
 		_reload_label.text = "RELOADING %d%%" % int(w.reload_progress() * 100)
 		_reload_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
@@ -141,13 +141,13 @@ func _update_dmg_ring(delta: float) -> void:
 func _update_crosshair_state(delta: float) -> void:
 	_kill_flash = maxf(0.0, _kill_flash - delta * 4.0)
 	_crosshair_hot = false
-	var cam := mm.player.camera
+	var cam: Camera3D = mm.player.camera
 	if cam and mm.player.alive:
-		var space := mm.player.get_world_3d().direct_space_state
-		var from := cam.global_position
-		var to := from - cam.global_transform.basis.z * 300.0
+		var space: PhysicsDirectSpaceState3D = mm.player.get_world_3d().direct_space_state
+		var from: Vector3 = cam.global_position
+		var to: Vector3 = from - cam.global_transform.basis.z * 300.0
 		var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2, [mm.player.get_rid()])
-		var res := space.intersect_ray(q)
+		var res: Dictionary = space.intersect_ray(q)
 		_crosshair_hot = res and res.collider is DuelPlayer and res.collider.alive
 
 func _update_death_screen(delta: float) -> void:
@@ -157,7 +157,7 @@ func _update_death_screen(delta: float) -> void:
 	_death_count.text = "RESPAWNING IN %.1f" % _respawn_left
 
 func _update_scoreboard() -> void:
-	var show := Input.is_physical_key_pressed(KEY_TAB) \
+	var show: bool = Input.is_physical_key_pressed(KEY_TAB) \
 		and mm.phase != MatchManager.Phase.OVER and not mm.paused
 	_scoreboard.visible = show
 	if not show:
@@ -536,13 +536,13 @@ func _refresh_vitals() -> void:
 	_shield_val.text = str(int(ceil(mm.player.shield)))
 
 func _refresh_ammo() -> void:
-	var w := mm.player.weapons
+	var w: WeaponManager = mm.player.weapons
 	_ammo_label.text = "%d / %d" % [w.mag_ammo(), w.reserve_ammo()]
 	for i in _slot_ammo.size():
 		_slot_ammo[i].text = "%d/%d" % [w.mags[i], w.reserves[i]]
 
 func _refresh_slots() -> void:
-	var w := mm.player.weapons
+	var w: WeaponManager = mm.player.weapons
 	for i in _slot_panels.size():
 		var style: StyleBoxFlat = _slot_panels[i].get_theme_stylebox("panel")
 		style.set_border_width_all(3 if i == w.current else 1)
@@ -571,7 +571,7 @@ func push_kill_feed(killer: String, victim: String, by_player: bool) -> void:
 	tw.tween_callback(l.queue_free)
 
 func push_pickup_feed(item: String, by_player: bool, color: Color) -> void:
-	var who := "YOU" if by_player else mm.bot.display_name
+	var who: String = "YOU" if by_player else mm.bot.display_name
 	var l := _label("%s  ◆  %s" % [who, item], 14, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -632,7 +632,7 @@ func show_match_end(player_won: bool) -> void:
 		title.text = "DEFEAT"
 		title.add_theme_color_override("font_color", RED)
 		sub.text = "◎ -%.2f SOL  —  POT LOST" % GameState.stake_sol
-	var s := mm.player_stats
+	var s: Dictionary = mm.player_stats
 	stats.text = "K/D %d/%d   ·   DMG %d   ·   ACC %d%%   ·   HS %d   ·   BEST STREAK %d" % [
 		mm.player_kills, mm.bot_kills, int(s.damage),
 		mini(100, int(100.0 * s.hits / maxi(1, s.shots))), s.headshots, s.best_streak]
@@ -643,7 +643,7 @@ func show_match_end(player_won: bool) -> void:
 func _draw_crosshair() -> void:
 	if mm.phase == MatchManager.Phase.OVER or mm.paused or not mm.player.alive:
 		return
-	var w := mm.player.weapons
+	var w: WeaponManager = mm.player.weapons
 	var spread_px := 6.0 + w._current_spread_rad(w.current_def()) * 600.0 + _kill_flash * 10.0
 	var col := Color(1.0, 0.25, 0.2, 0.95) if _crosshair_hot else Color(1, 1, 1, 0.9)
 	var seg := 7.0
