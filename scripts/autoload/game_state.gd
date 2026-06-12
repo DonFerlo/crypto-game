@@ -10,6 +10,7 @@ var duel_tokens: int = 2450
 var kills_to_win: int = 5
 var match_time_limit: float = 300.0
 var bot_difficulty: float = 0.55  # 0..1
+var vault_sol: float = 4.20  # placeholder until wallet login (Phase 3)
 
 var map_names := {
 	MapId.NEON_CITY: "NEON CITY",
@@ -51,6 +52,16 @@ func _setup_inputs() -> void:
 	_key("pause", KEY_ESCAPE)
 	_mouse("fire", MOUSE_BUTTON_LEFT)
 	_mouse("aim", MOUSE_BUTTON_RIGHT)
+
+## Wipe and re-register every action's default events (used by Settings
+## before re-applying the player's rebinds).
+func reset_inputs() -> void:
+	for action: String in ["move_forward", "move_back", "move_left", "move_right",
+			"jump", "sprint", "crouch", "reload", "slot_1", "slot_2", "slot_3",
+			"slot_4", "use_shield", "use_heal", "pause", "fire", "aim"]:
+		if InputMap.has_action(action):
+			InputMap.action_erase_events(action)
+	_setup_inputs()
 
 func _key(action: String, keycode: Key) -> void:
 	if not InputMap.has_action(action):
