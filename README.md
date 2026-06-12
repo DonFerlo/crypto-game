@@ -37,3 +37,8 @@ First to 5 kills takes the pot. See `docs/design.md` for the roadmap
 - Dedicated server: `godot --headless --path . -- --netserver [port]` (default 9050).
   Clients connect via the ONLINE section in the main menu.
 - Multiplayer e2e test (server + 2 bot clients): `bash tests/net_test.sh`
+- Wallet login (web only): the title screen connects Phantom, then deposit →
+  username → lobby. Defaults to devnet; append `?rpc=http://127.0.0.1:8899`
+  to the URL for a local validator (switch Phantom to the matching network in
+  its developer settings). The on-chain program lives in `solana/`
+  (`anchor build && anchor deploy`). Desktop builds skip the wallet entirely.

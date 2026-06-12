@@ -7,7 +7,6 @@ const ACCENT := UiKit.ACCENT
 const CYAN := UiKit.CYAN
 const SOLANA := UiKit.SOLANA
 
-var _podium_root: Node3D
 var _penguin: Node3D
 var _map_buttons: Array[Button] = []
 var _stake_label: Label
@@ -21,94 +20,37 @@ var _pot_label: Label
 var _balance_chip: PanelContainer
 var _name_chip: PanelContainer
 var _advanced_panel: PanelContainer
+var _wallet_panel: PanelContainer
+var _wallet_status: Label
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_build_3d_backdrop()
+	_penguin = MenuBackdrop.build(self)
 	_build_ui()
+	if Wallet.available():
+		Wallet.vault_updated.connect(_refresh_wallet_chips)
+		Wallet.tx_done.connect(_on_wallet_tx)
+		if Wallet.is_connected_wallet():
+			Wallet.refresh_vault()
+
+func _refresh_wallet_chips() -> void:
+	(_balance_chip.get_child(0) as Label).text = "◎ %.2f SOL" % GameState.vault_sol
+	if not Wallet.username.is_empty():
+		(_name_chip.get_child(0) as Label).text = "🐧 " + Wallet.username
+
+func _on_wallet_tx(ok: bool, what: String, detail: String) -> void:
+	if _wallet_status == null:
+		return
+	if what in ["deposit", "withdraw", "create_vault"]:
+		if ok:
+			_wallet_status.text = "%s CONFIRMED" % what.to_upper()
+			Wallet.refresh_vault()
+		else:
+			_wallet_status.text = ("%s FAILED: %s" % [what, detail]).to_upper().left(70)
 
 func _process(delta: float) -> void:
 	if _penguin:
 		_penguin.rotation.y += delta * 0.25
-
-func _build_3d_backdrop() -> void:
-	var vp := SubViewportContainer.new()
-	vp.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vp.stretch = true
-	vp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vp)
-	var sub := SubViewport.new()
-	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.add_child(sub)
-	_podium_root = Node3D.new()
-	sub.add_child(_podium_root)
-
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.015, 0.06)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.3, 0.22, 0.5)
-	env.ambient_light_energy = 0.9
-	env.glow_enabled = Settings.glow_enabled()
-	env.glow_intensity = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.15, 0.08, 0.3)
-	env.fog_density = 0.02
-	var we := WorldEnvironment.new()
-	we.environment = env
-	_podium_root.add_child(we)
-
-	var key := OmniLight3D.new()
-	key.light_color = Color(0.8, 0.6, 1.0)
-	key.light_energy = 3.0
-	key.omni_range = 12.0
-	key.position = Vector3(2, 3, 3)
-	_podium_root.add_child(key)
-	var rim := OmniLight3D.new()
-	rim.light_color = CYAN
-	rim.light_energy = 2.0
-	rim.omni_range = 10.0
-	rim.position = Vector3(-3, 2, -2)
-	_podium_root.add_child(rim)
-
-	# Floor glow disc under the penguin (replaces the podium)
-	var disc := MeshInstance3D.new()
-	var dm := CylinderMesh.new()
-	dm.top_radius = 1.4
-	dm.bottom_radius = 1.4
-	dm.height = 0.02
-	disc.mesh = dm
-	disc.material_override = MapBase.glow(ACCENT, 1.6)
-	disc.position = Vector3(0, -0.01, 0.6)
-	_podium_root.add_child(disc)
-
-	_penguin = CharacterFactory.penguin()
-	_penguin.position = Vector3(0, 0, 0.6)
-	_penguin.scale = Vector3.ONE * 1.15
-	_penguin.rotation.y = PI  # face the camera on entry
-	_podium_root.add_child(_penguin)
-	var gun := CharacterFactory.gun(WeaponDB.all()[0])
-	gun.position = Vector3(0.12, 0.86, -0.48)
-	_penguin.add_child(gun)
-
-	# Neon skyline: vertical glow slabs across the back
-	for i in 12:
-		var p := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(randf_range(0.5, 1.1), randf_range(1.5, 5.0), 0.1)
-		p.mesh = bm
-		p.material_override = MapBase.glow(
-			[ACCENT, CYAN, Color(1.0, 0.2, 0.75)][i % 3], 1.1)
-		p.position = Vector3(randf_range(-8, 8), randf_range(0.5, 2.5), randf_range(-8, -5))
-		_podium_root.add_child(p)
-
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.4, 5.4)
-	cam.fov = 50
-	_podium_root.add_child(cam)
-	cam.look_at(Vector3(0, 0.9, 0.6), Vector3.UP)
-	cam.current = true
 
 func _build_ui() -> void:
 	_build_top_bar()
@@ -116,6 +58,45 @@ func _build_ui() -> void:
 	_build_map_panel()
 	_build_party_slots()
 	_build_advanced_panel()
+	_build_wallet_panel()
+
+func _build_wallet_panel() -> void:
+	_wallet_panel = UiKit.panel(SOLANA)
+	_wallet_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_wallet_panel.position += Vector2(-150, 70)
+	_wallet_panel.visible = false
+	add_child(_wallet_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_wallet_panel.add_child(v)
+	v.add_child(UiKit.label("VAULT", 16, Color(0.8, 0.8, 1.0)))
+	_wallet_status = UiKit.label("", 12, CYAN)
+	v.add_child(_wallet_status)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var amount := LineEdit.new()
+	amount.text = "0.5"
+	amount.custom_minimum_size = Vector2(90, 38)
+	row.add_child(amount)
+	row.add_child(UiKit.label("SOL", 14, SOLANA))
+	var dep := UiKit.button("DEPOSIT", 13)
+	dep.pressed.connect(func() -> void:
+		var sol := amount.text.strip_edges().to_float()
+		if sol > 0.0:
+			_wallet_status.text = "CONFIRM IN PHANTOM…"
+			if Wallet.vault_exists:
+				Wallet.deposit(sol)
+			else:
+				Wallet.create_vault(sol))
+	row.add_child(dep)
+	var wd := UiKit.button("WITHDRAW", 13)
+	wd.pressed.connect(func() -> void:
+		var sol := amount.text.strip_edges().to_float()
+		if sol > 0.0:
+			_wallet_status.text = "CONFIRM IN PHANTOM…"
+			Wallet.withdraw(sol))
+	row.add_child(wd)
 
 func _build_top_bar() -> void:
 	var bar := MarginContainer.new()
@@ -136,11 +117,22 @@ func _build_top_bar() -> void:
 		UiKit.flat_style(Color.WHITE, Color.WHITE, 1, 8, -0.1))
 	play.add_theme_color_override("font_color", Color(0.05, 0.04, 0.14))
 	h.add_child(play)
-	for tab_name in ["LOCKER", "WALLET", "LEADERBOARD"]:
-		var t := UiKit.button(tab_name, 15)
-		t.disabled = true
-		t.tooltip_text = "COMING SOON"
-		h.add_child(t)
+	var locker := UiKit.button("LOCKER", 15)
+	locker.disabled = true
+	locker.tooltip_text = "COMING SOON"
+	h.add_child(locker)
+	var wallet_tab := UiKit.button("WALLET", 15)
+	if Wallet.available():
+		wallet_tab.pressed.connect(func() -> void:
+			_wallet_panel.visible = not _wallet_panel.visible)
+	else:
+		wallet_tab.disabled = true
+		wallet_tab.tooltip_text = "WEB BUILD ONLY"
+	h.add_child(wallet_tab)
+	var board := UiKit.button("LEADERBOARD", 15)
+	board.disabled = true
+	board.tooltip_text = "COMING SOON"
+	h.add_child(board)
 
 	var stretch := Control.new()
 	stretch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
