@@ -57,7 +57,12 @@ Make the current game run in a browser before adding anything new.
   performance pass (web is slower than native — check the heavy maps).
 - **Done when:** a friend can open a URL and play a full bot match in Chrome.
 
-## Phase 1 — Two humans, one duel (~the big one)
+## Phase 1 — Two humans, one duel — CODE DONE (2026-06-12)
+
+Implemented and verified: headless `--netserver`, WebSocket lobby, server-owned
+simulation, client prediction + snapshot interpolation, forfeit handling, and a
+passing bot-vs-bot e2e (`tests/net_test.sh`). Remaining: a manual two-browser
+playtest against a local server (plan Task G1).
 
 Server-authoritative multiplayer with the simplest possible matchmaking.
 
