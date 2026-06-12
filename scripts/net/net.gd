@@ -200,7 +200,7 @@ func _lobby_list() -> Array:
 	var list: Array = []
 	for cid: int in challenges:
 		var c: Dictionary = challenges[cid]
-		list.append({"id": cid, "map": c.map,
+		list.append({"id": cid, "map": c.map, "host_id": c.host,
 			"host_name": peers[c.host].name if peers.has(c.host) else "?"})
 	return list
 

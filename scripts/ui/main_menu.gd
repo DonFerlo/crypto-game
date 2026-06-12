@@ -168,8 +168,12 @@ func _build_ui() -> void:
 	var duel := _button("⚔  FIND DUEL")
 	duel.custom_minimum_size = Vector2(456, 64)
 	duel.add_theme_font_size_override("font_size", 26)
-	duel.pressed.connect(_start_match)
+	duel.pressed.connect(_find_online_duel)
 	v.add_child(duel)
+	var practice := _button("🤖  PRACTICE VS BOT")
+	practice.custom_minimum_size = Vector2(456, 40)
+	practice.pressed.connect(_start_match)
+	v.add_child(practice)
 	var controls := _label(
 		"WASD move · SHIFT sprint · CTRL slide · SPACE jump\nMOUSE aim · RMB ADS · R reload · 1-4 weapons · Q/F items",
 		13, Color(0.6, 0.62, 0.8))
@@ -192,8 +196,47 @@ var _online_status: Label
 var _name_edit: LineEdit
 var _addr_edit: LineEdit
 
+# FIND DUEL = quick-match: connect to the default server, join the first open
+# challenge from another player, or host one and wait.
+var _quickmatch := false
+var _created_challenge := false
+
+func _default_server() -> String:
+	if OS.has_feature("web"):
+		# game server runs next to whatever host serves the page
+		var page_host: Variant = JavaScriptBridge.eval("window.location.hostname", true)
+		if page_host is String and not (page_host as String).is_empty():
+			return "%s:%d" % [page_host, Net.DEFAULT_PORT]
+	return "127.0.0.1:%d" % Net.DEFAULT_PORT
+
+func _find_online_duel() -> void:
+	FX.play_2d(self, "res://audio/ui_click.wav")
+	_quickmatch = true
+	_created_challenge = false
+	if Net.is_client():
+		Net.client_request_lobby()
+		return
+	_online_status.text = "CONNECTING…"
+	var parts := _addr_edit.text.strip_edges().split(":")
+	var port := Net.DEFAULT_PORT
+	if parts.size() > 1 and parts[1].is_valid_int():
+		port = parts[1].to_int()
+	Net.connect_to(parts[0], port, _name_edit.text)
+
+func _try_quickmatch(challenge_list: Array) -> void:
+	var my_id := multiplayer.get_unique_id()
+	for ch: Dictionary in challenge_list:
+		if ch.host_id != my_id:
+			Net.client_join_challenge(ch.id)
+			_online_status.text = "OPPONENT FOUND — JOINING…"
+			return
+	if not _created_challenge:
+		Net.client_create_challenge(GameState.selected_map)
+		_created_challenge = true
+		_online_status.text = "WAITING FOR AN OPPONENT TO JOIN…"
+
 func _build_online_ui(v: VBoxContainer) -> void:
-	v.add_child(_label("ONLINE 1V1 (BETA)", 18, Color(0.8, 0.8, 1.0)))
+	v.add_child(_label("ONLINE 1V1", 18, Color(0.8, 0.8, 1.0)))
 	_online_status = _label("", 13, CYAN)
 	v.add_child(_online_status)
 
@@ -210,7 +253,7 @@ func _build_online_ui(v: VBoxContainer) -> void:
 	_name_edit.custom_minimum_size = Vector2(150, 40)
 	row.add_child(_name_edit)
 	_addr_edit = LineEdit.new()
-	_addr_edit.text = "127.0.0.1:9050"
+	_addr_edit.text = _default_server()
 	_addr_edit.custom_minimum_size = Vector2(190, 40)
 	row.add_child(_addr_edit)
 	var connect_btn := _button("CONNECT")
@@ -238,8 +281,10 @@ func _build_online_ui(v: VBoxContainer) -> void:
 
 	Net.connected.connect(_on_net_connected)
 	Net.connection_failed.connect(func(reason: String) -> void:
+		_quickmatch = false
 		_online_status.text = "CONNECTION FAILED: " + reason.to_upper())
 	Net.disconnected.connect(func() -> void:
+		_quickmatch = false
 		_show_online_connect("SERVER CLOSED THE CONNECTION"))
 	Net.lobby_updated.connect(_on_lobby_updated)
 	Net.match_ready.connect(func(_map: int, _slot: int, _names: Array) -> void:
@@ -273,10 +318,13 @@ func _show_online_connect(status: String) -> void:
 	_online_status.text = status
 
 func _leave_online() -> void:
+	_quickmatch = false
 	Net.leave()
 	_show_online_connect("")
 
 func _on_lobby_updated(challenge_list: Array) -> void:
+	if _quickmatch:
+		_try_quickmatch(challenge_list)
 	for c in _challenge_list.get_children():
 		c.queue_free()
 	if challenge_list.is_empty():
