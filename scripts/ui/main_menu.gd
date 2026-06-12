@@ -24,6 +24,7 @@ var _wallet_panel: PanelContainer
 var _wallet_status: Label
 var _duel_btn: Button
 var _duel_hint: Label
+var _connect_btn: Button
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -32,6 +33,10 @@ func _ready() -> void:
 	if Wallet.available():
 		Wallet.vault_updated.connect(_refresh_wallet_chips)
 		Wallet.tx_done.connect(_on_wallet_tx)
+		Wallet.wallet_connected.connect(func(_pk: String) -> void:
+			_connect_btn.visible = false
+			_balance_chip.visible = true
+			Wallet.refresh_vault())
 		if Wallet.is_connected_wallet():
 			Wallet.refresh_vault()
 	_update_duel_gate()
@@ -42,20 +47,30 @@ func _refresh_wallet_chips() -> void:
 		(_name_chip.get_child(0) as Label).text = "🐧 " + Wallet.username
 	_update_duel_gate()
 
-## A connected wallet must cover the stake from its vault; otherwise FIND
-## DUEL greys out until they deposit. Desktop / no-wallet play is ungated.
+## On web, staked duels need a connected wallet whose vault covers the
+## stake; FIND DUEL greys out until then. Desktop play is ungated.
 func _update_duel_gate() -> void:
 	if _duel_btn == null:
 		return
-	var gated := Wallet.available() and Wallet.is_connected_wallet() \
-		and Wallet.spendable_sol < GameState.stake_sol
+	var gated := false
+	if Wallet.available():
+		if not Wallet.is_connected_wallet():
+			gated = true
+			_duel_hint.text = "CONNECT PHANTOM (TOP RIGHT) TO PLAY"
+		elif Wallet.spendable_sol < GameState.stake_sol:
+			gated = true
+			_duel_hint.text = "DEPOSIT ◎ %.2f IN THE WALLET TAB TO PLAY" \
+				% (GameState.stake_sol - Wallet.spendable_sol)
 	_duel_btn.disabled = gated
 	_duel_hint.visible = gated
-	if gated:
-		_duel_hint.text = "DEPOSIT ◎ %.2f IN THE WALLET TAB TO PLAY" \
-			% (GameState.stake_sol - Wallet.spendable_sol)
 
 func _on_wallet_tx(ok: bool, what: String, detail: String) -> void:
+	if what == "connect" and not ok:
+		_connect_btn.text = "👻 CONNECT PHANTOM"
+		_online_status.text = "PHANTOM NOT FOUND — INSTALL IT TO PLAY STAKED" \
+			if detail.contains("PHANTOM_NOT_FOUND") \
+			else ("CONNECT FAILED: %s" % detail).to_upper().left(80)
+		return
 	if _wallet_status == null:
 		return
 	if what in ["deposit", "withdraw", "create_vault", "set_username"]:
@@ -172,10 +187,19 @@ func _build_top_bar() -> void:
 	stretch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(stretch)
 
+	_connect_btn = UiKit.button("👻 CONNECT PHANTOM", 15)
+	_connect_btn.add_theme_color_override("font_color", SOLANA)
+	_connect_btn.pressed.connect(func() -> void:
+		_connect_btn.text = "OPENING PHANTOM…"
+		Wallet.connect_wallet())
+	h.add_child(_connect_btn)
 	_balance_chip = UiKit.chip("◎ %.2f SOL" % GameState.vault_sol, SOLANA, SOLANA)
 	h.add_child(_balance_chip)
 	_name_chip = UiKit.chip("🐧 " + Settings.player_name, ACCENT, Color.WHITE)
 	h.add_child(_name_chip)
+	var wallet_connected := Wallet.available() and Wallet.is_connected_wallet()
+	_connect_btn.visible = Wallet.available() and not Wallet.is_connected_wallet()
+	_balance_chip.visible = not Wallet.available() or wallet_connected
 	var gear := UiKit.button("⚙", 17)
 	gear.pressed.connect(_open_settings)
 	h.add_child(gear)
