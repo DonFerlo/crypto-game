@@ -67,7 +67,7 @@ static func build(parent: Control) -> Node3D:
 
 	var penguin := CharacterFactory.selected()
 	penguin.position = Vector3(0, 0, 0.6)
-	penguin.scale = Vector3.ONE * 1.15
+	penguin.scale = Vector3.ONE * 0.92
 	penguin.rotation.y = PI  # face the camera on entry
 	root.add_child(penguin)
 	var gun := CharacterFactory.gun(WeaponDB.all()[0])
@@ -75,9 +75,9 @@ static func build(parent: Control) -> Node3D:
 	penguin.add_child(gun)
 
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.5, 5.0)
+	cam.position = Vector3(0, 1.6, 5.8)
 	cam.fov = 50
 	root.add_child(cam)
-	cam.look_at(Vector3(0, 1.05, 0.6), Vector3.UP)
+	cam.look_at(Vector3(0, 1.1, 0.6), Vector3.UP)
 	cam.current = true
 	return penguin
