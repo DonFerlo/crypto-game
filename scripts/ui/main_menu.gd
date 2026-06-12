@@ -6,6 +6,7 @@ extends Control
 const ACCENT := UiKit.ACCENT
 const CYAN := UiKit.CYAN
 const SOLANA := UiKit.SOLANA
+const SkinArtPreviewScript := preload("res://scripts/ui/skin_art_preview.gd")
 
 var _penguin: Node3D
 var _map_buttons: Array[Button] = []
@@ -25,6 +26,7 @@ var _wallet_status: Label
 var _duel_btn: Button
 var _duel_hint: Label
 var _connect_btn: Button
+var _skin_panel: Control
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -91,6 +93,7 @@ func _build_ui() -> void:
 	_build_party_slots()
 	_build_advanced_panel()
 	_build_wallet_panel()
+	_build_skin_panel()
 
 func _build_wallet_panel() -> void:
 	_wallet_panel = UiKit.panel(SOLANA)
@@ -167,8 +170,7 @@ func _build_top_bar() -> void:
 	play.add_theme_color_override("font_color", Color(0.05, 0.04, 0.14))
 	h.add_child(play)
 	var locker := UiKit.button("LOCKER", 15)
-	locker.disabled = true
-	locker.tooltip_text = "COMING SOON"
+	locker.pressed.connect(_open_locker)
 	h.add_child(locker)
 	var wallet_tab := UiKit.button("WALLET", 15)
 	if Wallet.available():
@@ -203,6 +205,15 @@ func _build_top_bar() -> void:
 	var gear := UiKit.button("⚙", 17)
 	gear.pressed.connect(_open_settings)
 	h.add_child(gear)
+
+func _build_skin_panel() -> void:
+	_skin_panel = SkinArtPreviewScript.new()
+	_skin_panel.visible = false
+	add_child(_skin_panel)
+
+func _open_locker() -> void:
+	FX.play_2d(self, "res://audio/ui_click.wav")
+	_skin_panel.visible = true
 
 func _open_settings() -> void:
 	FX.play_2d(self, "res://audio/ui_click.wav")

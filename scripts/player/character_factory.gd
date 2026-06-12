@@ -1,8 +1,38 @@
 class_name CharacterFactory
 extends RefCounted
-## Builds the chibi mascot characters (penguin / frog) and their guns out of
-## primitive meshes, matching the key art: big round head, hoodie with "SOL",
-## sunglasses, stubby legs, weapon held two-handed in front.
+## Chibi mascot characters (penguin / frog) and their guns. Characters load
+## the sculpted glb models authored by tools/blender/mascot_models.py; the
+## primitive-mesh build remains as a fallback when a glb is missing. Both
+## honor the same conventions: origin at feet, facing -Z, hip pivots named
+## LegL/LegR for the walk cycle, gun attached by callers near (0.12, 0.86, -0.48).
+
+static func by_id(id: String, hoodie_color := Color.TRANSPARENT) -> Node3D:
+	if id == "frog":
+		return frog() if hoodie_color.a == 0.0 else frog(hoodie_color)
+	return penguin() if hoodie_color.a == 0.0 else penguin(hoodie_color)
+
+static func _model(id: String, fabric_tint: Color) -> Node3D:
+	var path := "res://assets/models/%s.glb" % id
+	if not ResourceLoader.exists(path):
+		return null
+	var root: Node3D = (load(path) as PackedScene).instantiate()
+	_tint_fabric(root, fabric_tint)
+	return root
+
+## Per-instance recolor of the hoodie: override every "Fabric" surface with
+## one shared duplicate so skins can be tinted without touching the glb.
+static func _tint_fabric(root: Node3D, tint: Color) -> void:
+	var dup: StandardMaterial3D
+	for node in root.find_children("*", "MeshInstance3D"):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m: Material = mi.mesh.surface_get_material(i)
+			if m == null or not m.resource_name.begins_with("Fabric"):
+				continue
+			if dup == null:
+				dup = m.duplicate()
+				dup.albedo_color = tint
+			mi.set_surface_override_material(i, dup)
 
 static func _mat(color: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -81,6 +111,10 @@ static func _leg(root: Node3D, x: float, leg_mat: Material, shoe_mat: Material,
 # --- Characters -----------------------------------------------------------
 
 static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
+	var model := _model("penguin", hoodie_color)
+	if model:
+		model.name = "Penguin"
+		return model
 	var root := Node3D.new()
 	root.name = "Penguin"
 	var dark := _mat(Color(0.08, 0.09, 0.14), 0.6)
@@ -146,6 +180,10 @@ static func penguin(hoodie_color := Color(0.92, 0.9, 0.88)) -> Node3D:
 	return root
 
 static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
+	var model := _model("frog", hoodie_color)
+	if model:
+		model.name = "Frog"
+		return model
 	var root := Node3D.new()
 	root.name = "Frog"
 	var green := _mat(Color(0.32, 0.62, 0.22), 0.7)

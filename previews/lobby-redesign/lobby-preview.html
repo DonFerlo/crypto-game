@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Duelverse Lobby Redesign Preview</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="screen">
+      <div class="keyart" aria-hidden="true"></div>
+      <div class="grid-glow" aria-hidden="true"></div>
+      <div class="scanline" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <section class="brand" aria-label="Duelverse">
+          <div class="mark">DV</div>
+          <div>
+            <div class="brand-title">DUELVERSE</div>
+            <div class="brand-sub">SOLANA 1V1 ARENA</div>
+          </div>
+        </section>
+
+        <nav class="tabs" aria-label="Primary">
+          <button class="tab active">PLAY</button>
+          <button class="tab">LOCKER</button>
+          <button class="tab">WALLET</button>
+          <button class="tab">RANKS</button>
+        </nav>
+
+        <section class="chips" aria-label="Account">
+          <div class="chip sol">4.20 SOL</div>
+          <div class="chip">PATRON_READY</div>
+          <button class="icon-btn" aria-label="Settings">CFG</button>
+        </section>
+      </header>
+
+      <section class="layout">
+        <aside class="left-stack">
+          <section class="panel queue-panel">
+            <div class="eyebrow">
+              <span>RANKED QUEUE</span>
+              <span class="live-dot">LIVE</span>
+            </div>
+            <h1 class="mode-title">PURE AIM.<br /><span>PURE DUELS.</span></h1>
+            <p class="mode-copy">
+              Stake SOL, lock a map, and enter a first-to-five arena duel built
+              around movement, tracking, and clean gunfights.
+            </p>
+
+            <div class="mode-tabs" aria-label="Mode">
+              <button class="mode-pill active">1V1 RANKED</button>
+              <button class="mode-pill">PRACTICE</button>
+              <button class="mode-pill">PRIVATE</button>
+            </div>
+
+            <div class="stake-card">
+              <div>
+                <div class="stake-label">CURRENT STAKE</div>
+                <div class="stake-value">SOL 1.00</div>
+              </div>
+              <div class="stepper" aria-label="Stake controls">
+                <button class="mini-btn" aria-label="Decrease stake">-</button>
+                <button class="mini-btn" aria-label="Increase stake">+</button>
+              </div>
+            </div>
+
+            <button class="primary-btn">FIND DUEL</button>
+            <div class="footer-actions">
+              <button class="ghost-btn">PRACTICE BOT</button>
+              <button class="ghost-btn">SERVER</button>
+            </div>
+          </section>
+        </aside>
+
+        <section class="center-stage" aria-label="Arena stage">
+          <div class="versus-badge">VS</div>
+          <div class="platform"></div>
+          <div class="status-strip">
+            <div class="status-chip"><strong>NEON CITY</strong> SELECTED</div>
+            <div class="status-chip"><strong>5 KILLS</strong> TO WIN</div>
+            <div class="status-chip"><strong>SOL 2.00</strong> POT</div>
+          </div>
+        </section>
+
+        <aside class="right-stack">
+          <section class="panel map-card">
+            <div class="map-thumb"></div>
+            <div class="map-body">
+              <div class="map-title">
+                <h2>Neon City</h2>
+                <span>SELECTED</span>
+              </div>
+              <p>Fast vertical sightlines, mid-map control, and tight rooftop trades.</p>
+              <div class="map-list">
+                <div class="map-row active">Neon City <span>CYBER ROOFTOPS</span></div>
+                <div class="map-row">Sky Platform <span>AIR CONTROL</span></div>
+                <div class="map-row">Solar Courtyard <span>OPEN MID</span></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel party-panel">
+            <div class="panel-title">
+              <span>DUEL PARTY</span>
+              <span>2 SLOTS</span>
+            </div>
+            <div class="party-slot">
+              <div class="avatar">P</div>
+              <div>
+                <div class="slot-name">PATRON_READY</div>
+                <div class="slot-status">WHITE SOL HOODIE</div>
+              </div>
+              <div class="ready">READY</div>
+            </div>
+            <div class="party-slot">
+              <div class="avatar">?</div>
+              <div>
+                <div class="slot-name">MATCHMAKING</div>
+                <div class="slot-status">FINDING OPPONENT</div>
+              </div>
+              <div class="pending">OPEN</div>
+            </div>
+          </section>
+
+          <section class="panel news-panel">
+            <div class="panel-title">
+              <span>VAULT STATUS</span>
+              <span>DEVNET</span>
+            </div>
+            <div class="news-item">Wallet connected. Vault covers the current stake.</div>
+            <div class="news-item">Winner takes the full pot after match confirmation.</div>
+          </section>
+        </aside>
+      </section>
+    </main>
+  </body>
+</html>
