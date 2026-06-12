@@ -33,6 +33,10 @@ func _ready() -> void:
 	_check(_key_for("jump") == KEY_J, "load applies rebind to InputMap")
 	_check(AudioServer.get_bus_index("SFX") != -1, "SFX bus exists")
 
+	# leave no trace: the cfg is the real user's settings file
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.reset_to_defaults()
+
 	print("[settings] %s" % ("PASS" if fails == 0 else "FAIL"))
 	get_tree().quit(0 if fails == 0 else 1)
 
