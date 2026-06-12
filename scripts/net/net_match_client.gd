@@ -47,8 +47,7 @@ func _ready() -> void:
 	player.team_color = Color(0.25, 0.55, 1.0)
 	player.arena = map
 	add_child(player)
-	player.set_character_model(
-		CharacterFactory.penguin() if my_slot == 0 else CharacterFactory.frog())
+	player.set_character_model(CharacterFactory.selected())
 	player.weapons.damage_enabled = false  # cosmetic fire; server is truth
 	player.respawn(map.spawn_points[my_slot])
 
@@ -60,8 +59,7 @@ func _ready() -> void:
 	bot.team_color = Color(1.0, 0.3, 0.25)
 	bot.arena = map
 	add_child(bot)
-	bot.set_character_model(
-		CharacterFactory.frog() if my_slot == 0 else CharacterFactory.penguin())
+	bot.set_character_model(CharacterFactory.opponent())
 	bot.weapons.damage_enabled = false
 	bot.respawn(map.spawn_points[1 - my_slot])
 

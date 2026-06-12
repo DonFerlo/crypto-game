@@ -209,7 +209,22 @@ func _build_top_bar() -> void:
 func _build_skin_panel() -> void:
 	_skin_panel = SkinArtPreviewScript.new()
 	_skin_panel.visible = false
+	_skin_panel.skin_equipped.connect(_on_skin_equipped)
 	add_child(_skin_panel)
+
+## Swap the center-stage character for the newly equipped skin.
+func _on_skin_equipped() -> void:
+	if _penguin == null:
+		return
+	var stage := _penguin.get_parent()
+	var xf := _penguin.transform
+	_penguin.queue_free()
+	_penguin = CharacterFactory.selected()
+	_penguin.transform = xf
+	stage.add_child(_penguin)
+	var gun := CharacterFactory.gun(WeaponDB.all()[0])
+	gun.position = Vector3(0.12, 0.86, -0.48)
+	_penguin.add_child(gun)
 
 func _open_locker() -> void:
 	FX.play_2d(self, "res://audio/ui_click.wav")

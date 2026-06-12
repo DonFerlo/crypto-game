@@ -26,10 +26,13 @@ func _process(delta: float) -> void:
 			wait = 1.0
 		3:
 			_shoot("/tmp/dv_locker_frog.png")
-			menu._skin_panel._set_view(3)
+			menu._skin_panel._equip()
+			menu._skin_panel._close()
 			wait = 1.0
 		4:
-			_shoot("/tmp/dv_locker_frog_back.png")
+			_shoot("/tmp/dv_lobby_frog.png")
+			Settings.selected_skin = "penguin"
+			Settings.save_settings()
 			get_tree().quit()
 	step += 1
 

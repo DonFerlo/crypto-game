@@ -50,7 +50,7 @@ func _spawn_fighters() -> void:
 	player.team_color = Color(0.25, 0.55, 1.0)
 	player.arena = map
 	add_child(player)
-	player.set_character_model(CharacterFactory.penguin())
+	player.set_character_model(CharacterFactory.selected())
 	player.respawn(map.spawn_points[0])
 
 	bot = DuelPlayer.new()
@@ -60,7 +60,7 @@ func _spawn_fighters() -> void:
 	bot.team_color = Color(1.0, 0.3, 0.25)
 	bot.arena = map
 	add_child(bot)
-	bot.set_character_model(CharacterFactory.frog())
+	bot.set_character_model(CharacterFactory.opponent())
 	bot.respawn(map.spawn_points[1])
 
 	_brain = BotBrain.new()

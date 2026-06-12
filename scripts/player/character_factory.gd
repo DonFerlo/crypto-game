@@ -11,6 +11,13 @@ static func by_id(id: String, hoodie_color := Color.TRANSPARENT) -> Node3D:
 		return frog() if hoodie_color.a == 0.0 else frog(hoodie_color)
 	return penguin() if hoodie_color.a == 0.0 else penguin(hoodie_color)
 
+## The player's equipped skin, and the contrasting one for the opponent.
+static func selected() -> Node3D:
+	return by_id(Settings.selected_skin)
+
+static func opponent() -> Node3D:
+	return by_id("frog" if Settings.selected_skin == "penguin" else "penguin")
+
 static func _model(id: String, fabric_tint: Color) -> Node3D:
 	var path := "res://assets/models/%s.glb" % id
 	if not ResourceLoader.exists(path):

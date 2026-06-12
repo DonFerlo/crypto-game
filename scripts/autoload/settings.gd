@@ -21,6 +21,7 @@ const ACTION_LABELS := {
 }
 
 var player_name := "PLAYER"
+var selected_skin := "penguin"  # "penguin" | "frog"
 var sensitivity := DEFAULT_SENSITIVITY
 var ads_mult := DEFAULT_ADS_MULT
 var master_volume := 1.0  # linear 0..1
@@ -42,6 +43,7 @@ func _ensure_sfx_bus() -> void:
 func save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("profile", "name", player_name)
+	cf.set_value("profile", "skin", selected_skin)
 	cf.set_value("game", "sensitivity", sensitivity)
 	cf.set_value("game", "ads_mult", ads_mult)
 	cf.set_value("audio", "master", master_volume)
@@ -57,6 +59,7 @@ func load_settings() -> void:
 	if cf.load(PATH) != OK:
 		return  # missing/corrupt -> defaults stand
 	player_name = cf.get_value("profile", "name", player_name)
+	selected_skin = cf.get_value("profile", "skin", selected_skin)
 	sensitivity = cf.get_value("game", "sensitivity", sensitivity)
 	ads_mult = cf.get_value("game", "ads_mult", ads_mult)
 	master_volume = cf.get_value("audio", "master", master_volume)
@@ -70,6 +73,7 @@ func load_settings() -> void:
 
 func reset_to_defaults() -> void:
 	player_name = "PLAYER"
+	selected_skin = "penguin"
 	sensitivity = DEFAULT_SENSITIVITY
 	ads_mult = DEFAULT_ADS_MULT
 	master_volume = 1.0

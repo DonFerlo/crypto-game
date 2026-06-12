@@ -54,7 +54,7 @@ static func build(parent: Control) -> Node3D:
 	disc.position = Vector3(0, -0.01, 0.6)
 	root.add_child(disc)
 
-	var penguin := CharacterFactory.penguin()
+	var penguin := CharacterFactory.selected()
 	penguin.position = Vector3(0, 0, 0.6)
 	penguin.scale = Vector3.ONE * 1.15
 	penguin.rotation.y = PI  # face the camera on entry
