@@ -22,8 +22,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8060
     handler = functools.partial(Handler, directory=os.path.abspath(ROOT))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    print(f"Serving Duelverse at http://127.0.0.1:{port}")
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    print(f"Serving Duelverse at http://127.0.0.1:{port} (and on LAN IPs)")
     server.serve_forever()
 
 
