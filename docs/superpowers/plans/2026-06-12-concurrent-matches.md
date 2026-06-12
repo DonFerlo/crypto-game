@@ -1,21 +1,21 @@
-# Concurrent Matches — built, NOT wired in yet
+# Concurrent Matches
 
 **Goal:** one server process hosts many simultaneous 1v1s, so a public link
 (see `docs/self-hosting.md`) doesn't make players queue behind a single duel.
 
-**Status (2026-06-12):**
+**Status (2026-06-12, evening):**
 
 | Piece | State |
 |---|---|
-| `scripts/net/match_pool.gd` (`NetMatchPool`) | DONE, committed, standalone |
-| `tests/match_pool_test.tscn` (world isolation) | DONE — prints `[pool] PASS` |
-| Wiring into `net.gd` lobby | **NOT DONE** — blocked, see below |
-| Multi-match e2e test | NOT DONE — script sketched below |
+| `scripts/net/match_pool.gd` (`NetMatchPool`) | DONE, committed |
+| `tests/match_pool_test.tscn` (world isolation) | DONE — `[pool] PASS` |
+| Wiring into `net.gd` lobby | DONE in working tree — **uncommitted**, see below |
+| `tests/net_test_concurrent.sh` (2 simultaneous duels, 4 bots) | DONE — `[conctest] PASS` |
+| Regressions (`net_test.sh`, `sim_test`) | PASS after wiring |
 
-**Why it isn't wired in:** `net.gd` / the lobby currently carry uncommitted
-in-flight work from another session (wallet registration, wager fields on
-challenges). Integrating now would tangle the two changes. Do the wiring as
-its own small commit AFTER that work lands.
+**Commit note:** the `net.gd` wiring is interleaved with the in-flight
+wager/wallet work in the same file, so it ships in that work's commit (or one
+combined commit) rather than separately. Everything below it is committed.
 
 ## How it works
 

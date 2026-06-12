@@ -31,12 +31,13 @@ static func make_isolated_world() -> SubViewport:
 
 ## Spins up one isolated duel. Same signature contract as NetMatchServer.setup
 ## so net.gd's rpc_join_challenge can switch over with a two-line change.
-func start_match(peer_ids: Array, map_id: int, names: Array) -> NetMatchServer:
+func start_match(peer_ids: Array, map_id: int, names: Array,
+		onchain_match := {}) -> NetMatchServer:
 	if not has_capacity():
 		return null
 	var vp := make_isolated_world()
 	var m := NetMatchServer.new()
-	m.setup(peer_ids, map_id, names)
+	m.setup(peer_ids, map_id, names, onchain_match)
 	vp.add_child(m)
 	add_child(vp)
 	_hosts[m] = vp
