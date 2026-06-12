@@ -119,6 +119,11 @@ func try_fire() -> bool:
 		var shot_dir := _apply_spread(dir, spread)
 		_trace_shot(origin, shot_dir, d)
 
+	if fx_enabled:
+		var muzzle := _muzzle_position(origin, dir)
+		FX.muzzle_flash(owner_player.get_tree().current_scene, muzzle, d.tracer_color)
+		FX.shell_casing(owner_player.get_tree().current_scene, muzzle + dir * -0.35, dir)
+
 	owner_player.apply_recoil(
 		deg_to_rad(d.recoil.y) * randf_range(0.8, 1.2) * 0.25,
 		deg_to_rad(d.recoil.x) * randf_range(-1.0, 1.0) * 0.25)
@@ -182,7 +187,6 @@ func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
 	if fx_enabled:
 		var muzzle := _muzzle_position(origin, dir)
 		FX.tracer(owner_player.get_tree().current_scene, muzzle, end_point, d.tracer_color)
-		FX.muzzle_flash(owner_player.get_tree().current_scene, muzzle, d.tracer_color)
 
 func _muzzle_position(origin: Vector3, dir: Vector3) -> Vector3:
 	# Approximate gun muzzle: in front of the character's chest along aim dir.

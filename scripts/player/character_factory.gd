@@ -247,37 +247,149 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	return root
 
 # --- Guns -----------------------------------------------------------------
+# Stylized sci-fi small arms built from primitives. Shared design language:
+# two-tone gunmetal body with lighter panels, rubber grips, and emissive
+# accents in the weapon's tint (energy cell, sight glass, barrel stripes).
+# Muzzle points -Z; overall length stays within ~0.7-1.0 so the existing
+# mount/muzzle offsets in player.gd / weapon_manager.gd keep working.
 
 static func gun(def: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Gun"
-	var body := _mat(Color(0.07, 0.07, 0.09), 0.4, 0.6)
-	var accent := _glow_mat(def.tint, 1.6)
+	# Modest metallic: full-metal albedo goes black without reflection probes
+	var body := _mat(Color(0.17, 0.18, 0.22), 0.4, 0.45)
+	var panel := _mat(Color(0.34, 0.37, 0.42), 0.5, 0.35)
+	var rubber := _mat(Color(0.05, 0.05, 0.06), 0.95)
+	var accent := _glow_mat(def.tint, 2.2)
+	var cell := _glow_mat(def.tint, 3.2)
 	match def.id:
 		"shotgun":
-			_box(root, Vector3(0.09, 0.12, 0.62), Vector3(0, 0, -0.12), body)
-			_cyl_z(root, 0.035, 0.45, Vector3(0, 0.03, -0.55), body)
-			_cyl_z(root, 0.04, 0.30, Vector3(0, -0.06, -0.45), _mat(Color(0.45, 0.28, 0.12), 0.8))
-			_box(root, Vector3(0.07, 0.14, 0.16), Vector3(0, -0.10, 0.18), body)
-			_box(root, Vector3(0.02, 0.02, 0.5), Vector3(0, 0.08, -0.3), accent)
+			_gun_shotgun(root, body, panel, rubber, accent, cell)
 		"smg":
-			_box(root, Vector3(0.08, 0.13, 0.42), Vector3(0, 0, -0.05), body)
-			_cyl_z(root, 0.025, 0.28, Vector3(0, 0.02, -0.38), body)
-			_box(root, Vector3(0.06, 0.18, 0.07), Vector3(0, -0.13, 0.05), body)
-			_box(root, Vector3(0.05, 0.16, 0.06), Vector3(0, -0.12, -0.12), accent)
+			_gun_smg(root, body, panel, rubber, accent, cell)
 		"sniper":
-			_box(root, Vector3(0.07, 0.11, 0.7), Vector3(0, 0, -0.18), body)
-			_cyl_z(root, 0.025, 0.55, Vector3(0, 0.02, -0.72), body)
-			_cyl_z(root, 0.05, 0.22, Vector3(0, 0.10, -0.05), _mat(Color(0.05, 0.05, 0.06), 0.2, 0.8))
-			_box(root, Vector3(0.06, 0.16, 0.2), Vector3(0, -0.11, 0.22), body)
-			_box(root, Vector3(0.02, 0.02, 0.6), Vector3(0, 0.05, -0.35), accent)
-		_:  # assault rifle
-			_box(root, Vector3(0.08, 0.13, 0.55), Vector3(0, 0, -0.10), body)
-			_cyl_z(root, 0.03, 0.35, Vector3(0, 0.02, -0.52), body)
-			_box(root, Vector3(0.06, 0.20, 0.08), Vector3(0, -0.14, 0.0), body)
-			_box(root, Vector3(0.06, 0.06, 0.18), Vector3(0, 0.085, -0.08), body)
-			_box(root, Vector3(0.085, 0.03, 0.3), Vector3(0, 0.0, -0.28), accent)
+			_gun_sniper(root, body, panel, rubber, accent, cell)
+		_:
+			_gun_ar(root, body, panel, rubber, accent, cell)
 	return root
+
+static func _gun_ar(root: Node3D, body: Material, panel: Material,
+		rubber: Material, accent: Material, cell: Material) -> void:
+	# Receiver + lighter handguard panels with vented accent strips
+	_box(root, Vector3(0.085, 0.11, 0.34), Vector3(0, 0, -0.04), body)
+	_box(root, Vector3(0.075, 0.085, 0.28), Vector3(0, 0.005, -0.34), panel)
+	for side: float in [-1.0, 1.0]:
+		_box(root, Vector3(0.006, 0.012, 0.2), Vector3(side * 0.041, 0.02, -0.33), accent)
+		_box(root, Vector3(0.006, 0.012, 0.2), Vector3(side * 0.041, -0.015, -0.33), accent)
+	# Barrel + flared muzzle brake
+	_cyl_z(root, 0.020, 0.18, Vector3(0, 0.01, -0.56), body)
+	_cyl_z(root, 0.034, 0.07, Vector3(0, 0.01, -0.66), panel)
+	_box(root, Vector3(0.012, 0.012, 0.05), Vector3(0, 0.035, -0.66), accent)
+	# Top rail + holo sight with glowing lens
+	_box(root, Vector3(0.05, 0.022, 0.42), Vector3(0, 0.066, -0.16), body)
+	_box(root, Vector3(0.06, 0.07, 0.05), Vector3(0, 0.115, 0.02), body)
+	_box(root, Vector3(0.044, 0.05, 0.008), Vector3(0, 0.118, -0.005), cell)
+	# Angled magazine with charge stripe
+	var mag := _box(root, Vector3(0.05, 0.17, 0.085), Vector3(0, -0.145, -0.04), panel)
+	mag.rotation.x = 0.18
+	var stripe := _box(root, Vector3(0.054, 0.10, 0.02), Vector3(0, -0.15, -0.045), cell)
+	stripe.rotation.x = 0.18
+	# Pistol grip, foregrip, stock with cheek pad
+	var grip := _box(root, Vector3(0.05, 0.12, 0.06), Vector3(0, -0.10, 0.13), rubber)
+	grip.rotation.x = -0.3
+	_box(root, Vector3(0.042, 0.09, 0.05), Vector3(0, -0.085, -0.36), rubber)
+	_box(root, Vector3(0.055, 0.085, 0.18), Vector3(0, 0.0, 0.27), body)
+	_box(root, Vector3(0.058, 0.03, 0.10), Vector3(0, 0.055, 0.25), rubber)
+
+static func _gun_shotgun(root: Node3D, body: Material, panel: Material,
+		rubber: Material, accent: Material, cell: Material) -> void:
+	var wood := _mat(Color(0.40, 0.24, 0.11), 0.75)
+	# Boxy receiver with glowing shell-counter pips on the side
+	_box(root, Vector3(0.09, 0.12, 0.28), Vector3(0, 0, 0.0), body)
+	for i in 3:
+		_box(root, Vector3(0.012, 0.025, 0.012), Vector3(0.047, 0.02, -0.05 + i * 0.05), cell)
+	# Over barrel + under mag tube, joined by a front clamp
+	_cyl_z(root, 0.027, 0.46, Vector3(0, 0.035, -0.42), body)
+	_cyl_z(root, 0.024, 0.40, Vector3(0, -0.025, -0.38), panel)
+	_box(root, Vector3(0.07, 0.10, 0.03), Vector3(0, 0.005, -0.60), body)
+	# Wide muzzle brake + glowing bead sight
+	_cyl_z(root, 0.042, 0.07, Vector3(0, 0.035, -0.68), panel)
+	_box(root, Vector3(0.014, 0.014, 0.014), Vector3(0, 0.075, -0.66), cell)
+	# Ribbed wooden pump
+	_box(root, Vector3(0.085, 0.075, 0.15), Vector3(0, -0.025, -0.40), wood)
+	for i in 3:
+		_box(root, Vector3(0.088, 0.078, 0.012), Vector3(0, -0.025, -0.345 - i * 0.05), rubber)
+	# Accent spine along the barrel
+	_box(root, Vector3(0.014, 0.012, 0.36), Vector3(0, 0.068, -0.40), accent)
+	# Wood stock with rubber butt pad + grip swell
+	var stock := _box(root, Vector3(0.07, 0.10, 0.22), Vector3(0, -0.025, 0.24), wood)
+	stock.rotation.x = 0.12
+	_box(root, Vector3(0.074, 0.105, 0.03), Vector3(0, -0.04, 0.345), rubber)
+	_box(root, Vector3(0.06, 0.11, 0.09), Vector3(0, -0.07, 0.12), wood)
+
+static func _gun_smg(root: Node3D, body: Material, panel: Material,
+		rubber: Material, accent: Material, cell: Material) -> void:
+	# Stubby receiver with side accent slashes
+	_box(root, Vector3(0.08, 0.12, 0.30), Vector3(0, 0, -0.02), body)
+	_box(root, Vector3(0.084, 0.05, 0.16), Vector3(0, 0.01, -0.06), panel)
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			_box(root, Vector3(0.006, 0.05, 0.014), Vector3(side * 0.043, 0.0, -0.12 + i * 0.06), accent)
+	# Short barrel + fat suppressor can with glowing ring
+	_cyl_z(root, 0.018, 0.10, Vector3(0, 0.015, -0.21), body)
+	_cyl_z(root, 0.032, 0.18, Vector3(0, 0.015, -0.33), rubber)
+	_cyl_z(root, 0.034, 0.016, Vector3(0, 0.015, -0.40), cell)
+	# Oversized translucent energy mag — the SMG's signature
+	var mag := _box(root, Vector3(0.05, 0.20, 0.075), Vector3(0, -0.165, -0.05), cell)
+	mag.rotation.x = 0.10
+	var mag_frame := _box(root, Vector3(0.056, 0.21, 0.02), Vector3(0, -0.165, -0.085), body)
+	mag_frame.rotation.x = 0.10
+	# Mini red-dot sight
+	_box(root, Vector3(0.045, 0.04, 0.04), Vector3(0, 0.085, -0.04), body)
+	_box(root, Vector3(0.034, 0.028, 0.006), Vector3(0, 0.09, -0.058), cell)
+	# Skeleton wire stock (two rods + butt plate)
+	for y: float in [0.03, -0.03]:
+		_box(root, Vector3(0.014, 0.014, 0.18), Vector3(0, y, 0.21), panel)
+	_box(root, Vector3(0.05, 0.09, 0.02), Vector3(0, 0.0, 0.30), rubber)
+	# Grip
+	var grip := _box(root, Vector3(0.046, 0.11, 0.055), Vector3(0, -0.10, 0.08), rubber)
+	grip.rotation.x = -0.25
+
+static func _gun_sniper(root: Node3D, body: Material, panel: Material,
+		rubber: Material, accent: Material, cell: Material) -> void:
+	# Long slab body with accent racing stripe
+	_box(root, Vector3(0.07, 0.10, 0.46), Vector3(0, 0, -0.12), body)
+	_box(root, Vector3(0.074, 0.018, 0.40), Vector3(0, 0.02, -0.12), accent)
+	# Fluted barrel: tube + thin accent flutes + boxy muzzle brake
+	_cyl_z(root, 0.020, 0.40, Vector3(0, 0.015, -0.55), body)
+	for side: float in [-1.0, 1.0]:
+		_box(root, Vector3(0.006, 0.006, 0.32), Vector3(side * 0.020, 0.015, -0.53), panel)
+	_box(root, Vector3(0.055, 0.05, 0.09), Vector3(0, 0.015, -0.77), panel)
+	_box(root, Vector3(0.07, 0.012, 0.06), Vector3(0, 0.015, -0.77), accent)
+	# Big scope: tube + flared ends, glowing objective lens, two mounts
+	_cyl_z(root, 0.032, 0.24, Vector3(0, 0.125, -0.05), body)
+	_cyl_z(root, 0.042, 0.045, Vector3(0, 0.125, -0.18), body)
+	_cyl_z(root, 0.038, 0.04, Vector3(0, 0.125, 0.08), body)
+	_cyl_z(root, 0.030, 0.012, Vector3(0, 0.125, -0.197), cell)
+	_box(root, Vector3(0.024, 0.05, 0.03), Vector3(0, 0.075, -0.12), panel)
+	_box(root, Vector3(0.024, 0.05, 0.03), Vector3(0, 0.075, 0.02), panel)
+	# Bolt handle (right side), magazine, grip
+	var bolt := _cyl(root, 0.010, 0.07, Vector3(0.055, 0.01, 0.06), panel)
+	bolt.rotation.z = PI / 2
+	_sphere(root, 0.016, Vector3(0.09, 0.01, 0.06), panel)
+	_box(root, Vector3(0.05, 0.10, 0.10), Vector3(0, -0.12, -0.10), panel)
+	_box(root, Vector3(0.054, 0.05, 0.02), Vector3(0, -0.11, -0.105), cell)
+	var grip := _box(root, Vector3(0.05, 0.12, 0.06), Vector3(0, -0.10, 0.14), rubber)
+	grip.rotation.x = -0.35
+	# Thumbhole stock with cheek riser + butt pad
+	var stock := _box(root, Vector3(0.06, 0.09, 0.20), Vector3(0, -0.01, 0.30), body)
+	stock.rotation.x = 0.10
+	_box(root, Vector3(0.062, 0.035, 0.12), Vector3(0, 0.055, 0.28), rubber)
+	_box(root, Vector3(0.064, 0.095, 0.025), Vector3(0, -0.03, 0.40), rubber)
+	# Folded bipod legs hugging the barrel
+	for side: float in [-1.0, 1.0]:
+		var leg := _box(root, Vector3(0.012, 0.012, 0.10), Vector3(side * 0.016, -0.005, -0.56), panel)
+		leg.rotation.x = 0.35
 
 static func _cyl_z(parent: Node3D, radius: float, length: float, pos: Vector3,
 		mat: Material) -> MeshInstance3D:

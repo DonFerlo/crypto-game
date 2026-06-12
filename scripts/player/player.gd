@@ -131,8 +131,12 @@ func _gun_kick() -> void:
 	if not gun_mount:
 		return
 	gun_mount.position.z = -0.40
+	gun_mount.rotation.x = 0.10  # muzzle flips up, settles back down
 	var tw := gun_mount.create_tween()
+	tw.set_parallel(true)
 	tw.tween_property(gun_mount, "position:z", -0.48, 0.09)
+	tw.tween_property(gun_mount, "rotation:x", 0.0, 0.12) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func eye_position() -> Vector3:
 	return global_position + Vector3(0, 1.42, 0)

@@ -40,6 +40,7 @@ $G --headless --path . res://tests/sim_test.tscn      # combat sim, prints "[sim
 $G --headless --path . res://tests/settings_test.tscn # settings roundtrip
 $G --path . res://tests/screenshot_test.tscn          # windowed: menu + 5 maps -> /tmp/dv_*.png
 $G --path . res://tests/locker_shot.tscn              # windowed: lobby + locker + equip -> /tmp/dv_lobby*.png, /tmp/dv_locker_*.png
+$G --path . res://tests/gun_shot.tscn                 # windowed: each weapon model + combat FX still -> /tmp/dv_gun_*.png
 ```
 
 - `sim_test` is FLAKY (~half of runs: bot never gets line of sight on the idle

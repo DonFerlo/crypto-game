@@ -12,59 +12,153 @@ static func _emissive(color: Color, energy := 3.0) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 
+## Tracer: a bright bolt that travels muzzle -> impact, over a faint beam
+## that marks the full path for one frame. Reads as a projectile even though
+## damage is hitscan.
 static func tracer(root: Node, from: Vector3, to: Vector3, color: Color) -> void:
 	var dist := from.distance_to(to)
 	if dist < 0.5:
 		return
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.025, 0.025, dist)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _emissive(color, 5.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
-	mi.global_position = (from + to) * 0.5
-	mi.look_at(to, Vector3.UP if absf(from.direction_to(to).y) < 0.99 else Vector3.RIGHT)
-	var tw := mi.create_tween()
-	tw.tween_property(mi.material_override, "albedo_color:a", 0.0, 0.08)
-	tw.tween_callback(mi.queue_free)
+	var aim_up := Vector3.UP if absf(from.direction_to(to).y) < 0.99 else Vector3.RIGHT
+	# Faint full-length beam, gone almost instantly
+	var beam := MeshInstance3D.new()
+	var beam_mesh := BoxMesh.new()
+	beam_mesh.size = Vector3(0.012, 0.012, dist)
+	beam.mesh = beam_mesh
+	beam.material_override = _emissive(Color(color, 0.35), 2.0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	beam.global_position = (from + to) * 0.5
+	beam.look_at(to, aim_up)
+	var btw := beam.create_tween()
+	btw.tween_property(beam.material_override, "albedo_color:a", 0.0, 0.05)
+	btw.tween_callback(beam.queue_free)
+	# Traveling bolt: hot white core inside a colored glow shell
+	var bolt := MeshInstance3D.new()
+	var core := BoxMesh.new()
+	var bolt_len := minf(2.2, dist * 0.6)
+	core.size = Vector3(0.02, 0.02, bolt_len)
+	bolt.mesh = core
+	bolt.material_override = _emissive(Color(1.0, 1.0, 0.95), 8.0)
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shell := MeshInstance3D.new()
+	var shell_mesh := BoxMesh.new()
+	shell_mesh.size = Vector3(0.06, 0.06, bolt_len * 1.05)
+	shell.mesh = shell_mesh
+	shell.material_override = _emissive(Color(color, 0.45), 5.0)
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.add_child(shell)
+	root.add_child(bolt)
+	bolt.global_position = from
+	bolt.look_at(to, aim_up)
+	var flight := dist / 160.0  # fast enough to feel instant, slow enough to see
+	var tw := bolt.create_tween()
+	tw.tween_property(bolt, "global_position", to, flight)
+	tw.tween_callback(bolt.queue_free)
 
+## Muzzle flash: omni light + hot core + 4-point emissive star that pops and
+## collapses in ~3 frames.
 static func muzzle_flash(root: Node, at: Vector3, color: Color) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = color
-	light.light_energy = 4.0
-	light.omni_range = 4.0
+	light.light_energy = 5.0
+	light.omni_range = 5.0
 	root.add_child(light)
 	light.global_position = at
-	var mi := MeshInstance3D.new()
+	var pivot := Node3D.new()
+	root.add_child(pivot)
+	pivot.global_position = at
+	pivot.rotation.z = randf() * TAU
+	var core := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.09
-	sm.height = 0.18
-	mi.mesh = sm
-	mi.material_override = _emissive(Color(1.0, 0.9, 0.5), 8.0)
+	sm.radius = 0.07
+	sm.height = 0.14
+	core.mesh = sm
+	core.material_override = _emissive(Color(1.0, 0.95, 0.7), 9.0)
+	pivot.add_child(core)
+	var petal_mat := _emissive(Color(color.lerp(Color(1.0, 0.9, 0.5), 0.5), 0.9), 6.0)
+	for i in 4:
+		var petal := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.035, 0.30, 0.035)
+		petal.mesh = pm
+		petal.material_override = petal_mat
+		petal.position = Vector3(0, 0.15, 0).rotated(Vector3.BACK, i * TAU / 4.0)
+		petal.rotation.z = i * TAU / 4.0
+		pivot.add_child(petal)
+	var tw := light.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(light, "light_energy", 0.0, 0.06)
+	tw.tween_property(pivot, "scale", Vector3.ONE * 0.05, 0.07) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(light.queue_free)
+	tw.chain().tween_callback(pivot.queue_free)
+
+## Ejected shell casing: arcs out to the shooter's right and fades.
+static func shell_casing(root: Node, at: Vector3, aim_dir: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.02, 0.02, 0.05)
+	mi.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.85, 0.65, 0.25)
+	m.metallic = 0.9
+	m.roughness = 0.3
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	mi.global_position = at
-	var tw := light.create_tween()
-	tw.tween_property(light, "light_energy", 0.0, 0.06)
-	tw.tween_callback(light.queue_free)
-	tw.tween_callback(mi.queue_free)
+	var right := aim_dir.cross(Vector3.UP).normalized()
+	if right.length_squared() < 0.01:
+		right = Vector3.RIGHT
+	var toss := right * randf_range(0.4, 0.7) + Vector3(0, randf_range(0.25, 0.4), 0)
+	var tw := mi.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "global_position", at + toss, 0.18) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(mi, "global_position:y", at.y + toss.y - 0.5, 0.3) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "rotation", Vector3(randf() * 6.0, randf() * 6.0, 0), 0.45)
+	tw.tween_property(mi.material_override, "albedo_color:a", 0.0, 0.2).set_delay(0.3)
+	tw.chain().tween_callback(mi.queue_free)
 
+## Impact: sparks burst from the surface + a glowing scorch ring that fades.
 static func impact_spark(root: Node, at: Vector3, normal: Vector3) -> void:
 	var parts := CPUParticles3D.new()
 	parts.one_shot = true
-	parts.amount = 10
-	parts.lifetime = 0.3
+	parts.amount = 12
+	parts.lifetime = 0.35
 	parts.explosiveness = 1.0
 	parts.direction = normal
-	parts.spread = 35.0
-	parts.initial_velocity_min = 2.0
-	parts.initial_velocity_max = 5.0
+	parts.spread = 40.0
+	parts.initial_velocity_min = 2.5
+	parts.initial_velocity_max = 6.0
 	parts.gravity = Vector3(0, -9, 0)
+	parts.scale_amount_min = 0.5
+	parts.scale_amount_max = 1.0
 	parts.mesh = _spark_mesh(Color(1.0, 0.8, 0.4))
 	root.add_child(parts)
 	parts.global_position = at + normal * 0.02
 	parts.emitting = true
 	root.get_tree().create_timer(0.6).timeout.connect(parts.queue_free)
+	# Scorch glow ring flush with the surface
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.03
+	tm.outer_radius = 0.06
+	ring.mesh = tm
+	ring.material_override = _emissive(Color(1.0, 0.7, 0.3, 0.8), 4.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	ring.global_position = at + normal * 0.03
+	var ring_up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
+	ring.basis = Basis.looking_at(normal, ring_up) * Basis(Vector3.RIGHT, PI / 2)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 2.5, 0.25)
+	tw.tween_property(ring.material_override, "albedo_color:a", 0.0, 0.25)
+	tw.chain().tween_callback(ring.queue_free)
 
 static func blood_puff(root: Node, at: Vector3, headshot: bool) -> void:
 	var parts := CPUParticles3D.new()
