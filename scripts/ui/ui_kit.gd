@@ -1,0 +1,101 @@
+class_name UiKit
+## Shared code-built UI widgets in the Duelverse style (dark space-purple,
+## cyan, Solana green). Used by the lobby and the settings menu.
+
+const ACCENT := Color(0.6, 0.35, 1.0)
+const CYAN := Color(0.2, 0.85, 1.0)
+const SOLANA := Color(0.08, 0.94, 0.65)
+const BG := Color(0.04, 0.05, 0.12, 0.85)
+const MUTED := Color(0.65, 0.67, 0.85)
+
+static func label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 5)
+	return l
+
+static func spacer(h: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	return c
+
+static func flat_style(bg: Color, border: Color, border_w := 1, radius := 8,
+		skew := 0.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(border_w)
+	s.set_corner_radius_all(radius)
+	s.skew = Vector2(skew, 0)
+	s.content_margin_left = 14.0
+	s.content_margin_right = 14.0
+	s.content_margin_top = 8.0
+	s.content_margin_bottom = 8.0
+	return s
+
+static func button(text: String, font_size := 16) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", font_size)
+	var style := flat_style(BG, ACCENT)
+	b.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.15, 0.1, 0.3, 0.95)
+	hover.border_color = CYAN
+	b.add_theme_stylebox_override("hover", hover)
+	var pressed := style.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.2, 0.12, 0.4)
+	pressed.border_color = SOLANA
+	b.add_theme_stylebox_override("pressed", pressed)
+	var disabled := style.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.05, 0.05, 0.1, 0.6)
+	disabled.border_color = Color(0.25, 0.25, 0.4)
+	b.add_theme_stylebox_override("disabled", disabled)
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.46, 0.6))
+	return b
+
+## Big slanted call-to-action (the FIND DUEL button from the mockup).
+static func cta_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 26)
+	b.add_theme_color_override("font_color", Color(0.02, 0.15, 0.1))
+	b.add_theme_color_override("font_hover_color", Color(0.02, 0.15, 0.1))
+	b.add_theme_color_override("font_pressed_color", Color(0.02, 0.15, 0.1))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+	var style := flat_style(SOLANA, SOLANA, 1, 10, -0.07)
+	b.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.3, 1.0, 0.78)
+	b.add_theme_stylebox_override("hover", hover)
+	var pressed := style.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.05, 0.7, 0.5)
+	b.add_theme_stylebox_override("pressed", pressed)
+	return b
+
+## Small bordered status chip ("◎ 4.20 SOL", username) for the top bar.
+static func chip(text: String, border: Color, color: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel",
+		flat_style(Color(0.02, 0.015, 0.07, 0.7), border, 1, 8))
+	var l := label(text, 14, color)
+	p.add_child(l)
+	return p
+
+static func panel(border := ACCENT) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel",
+		flat_style(Color(0.03, 0.02, 0.1, 0.85), border, 1, 12))
+	return p
+
+static func slider(value: float, min_v: float, max_v: float, step: float) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = min_v
+	s.max_value = max_v
+	s.step = step
+	s.value = value
+	s.custom_minimum_size = Vector2(260, 24)
+	return s
