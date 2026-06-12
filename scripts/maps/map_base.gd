@@ -141,6 +141,10 @@ static func pbr_mat(tex: String, uv_scale := 0.25, tint := Color.WHITE,
 		m.normal_scale = 1.0
 	if ResourceLoader.exists(base + "_roughness.jpg"):
 		m.roughness_texture = load(base + "_roughness.jpg")
+	if ResourceLoader.exists(base + "_emission.jpg"):
+		m.emission_enabled = true
+		m.emission_texture = load(base + "_emission.jpg")
+		m.emission_energy_multiplier = 2.0
 	m.roughness = rough
 	m.metallic = metal
 	m.uv1_triplanar = true
@@ -356,3 +360,232 @@ func add_embers(area_size := 50.0, color := Color(1.0, 0.5, 0.1)) -> void:
 	parts.draw_pass_1 = spark
 	add_child(parts)
 	parts.position = Vector3(0, 1.0, 0)
+
+# ---------------------------------------------------------------------------
+# Premium construction kit (per docs/superpowers/specs/2026-06-12-premium-3d-
+# art-direction.md): layered walls, real stairs, railings, and detailed props
+# so no large surface ships as a single flat-colored primitive. Detail pieces
+# are deco (non-colliding); gameplay collision stays on the simple base forms.
+# ---------------------------------------------------------------------------
+
+## Perimeter wall built in layers: plinth, panelled face, pilasters, cap, and
+## an emissive trim line so the map edge reads from anywhere.
+func perimeter_wall(length: float, height: float, pos: Vector3, yaw: float,
+		face_mat: Material, accent_mat: Material, trim_color: Color,
+		pilaster_step := 6.0) -> void:
+	solid_box(Vector3(length, height, 1.0), pos + Vector3(0, height * 0.5, 0), face_mat, yaw)
+	# Plinth: darker skirt at the base, slightly proud of the face
+	deco_box(Vector3(length, 1.1, 1.16), pos + Vector3(0, 0.55, 0), accent_mat, yaw)
+	# Cap beam along the top
+	deco_box(Vector3(length + 0.3, 0.5, 1.3), pos + Vector3(0, height + 0.25, 0), accent_mat, yaw)
+	# Emissive trim under the cap
+	deco_box(Vector3(length, 0.12, 1.2), pos + Vector3(0, height - 0.35, 0),
+		glow(trim_color, 1.8), yaw)
+	# Pilasters breaking the face into bays
+	var count := int(length / pilaster_step)
+	for i in count + 1:
+		var along := -length * 0.5 + i * (length / maxf(count, 1.0))
+		deco_box(Vector3(0.5, height, 1.24),
+			pos + Vector3(along, height * 0.5, 0).rotated(Vector3.UP, yaw), accent_mat, yaw)
+
+## Solid wall with non-colliding panel relief: seam lines + framed border.
+func panel_wall(size: Vector3, pos: Vector3, material: Material, frame_mat: Material,
+		yaw := 0.0, panel_step := 2.2) -> void:
+	solid_box(size, pos, material, yaw)
+	var count := int(size.x / panel_step)
+	for i in count - 1:
+		var along := -size.x * 0.5 + (i + 1) * (size.x / maxf(count, 1.0))
+		deco_box(Vector3(0.12, size.y - 0.3, size.z + 0.06),
+			pos + Vector3(along, 0, 0).rotated(Vector3.UP, yaw), frame_mat, yaw)
+	deco_box(Vector3(size.x + 0.08, 0.18, size.z + 0.08),
+		pos + Vector3(0, size.y * 0.5 - 0.09, 0).rotated(Vector3.UP, yaw), frame_mat, yaw)
+	deco_box(Vector3(size.x + 0.08, 0.18, size.z + 0.08),
+		pos + Vector3(0, -size.y * 0.5 + 0.09, 0).rotated(Vector3.UP, yaw), frame_mat, yaw)
+
+## Guard railing: posts + double rails + optional glowing top edge.
+## `pos` is the floor point at the railing's center; runs along local X.
+func railing(length: float, pos: Vector3, yaw: float, material: Material,
+		glow_color := Color.TRANSPARENT, height := 1.0) -> void:
+	var posts := maxi(int(length / 1.6), 1)
+	for i in posts + 1:
+		var along := -length * 0.5 + i * (length / maxf(posts, 1.0))
+		deco_box(Vector3(0.09, height, 0.09),
+			pos + Vector3(along, height * 0.5, 0).rotated(Vector3.UP, yaw), material, yaw)
+	deco_box(Vector3(length, 0.09, 0.07), pos + Vector3(0, height, 0), material, yaw)
+	deco_box(Vector3(length, 0.07, 0.05), pos + Vector3(0, height * 0.55, 0), material, yaw)
+	if glow_color.a > 0.0:
+		deco_box(Vector3(length, 0.05, 0.09),
+			pos + Vector3(0, height + 0.07, 0), glow(glow_color, 1.8), yaw)
+
+## Stairway with stringers, treads, and handrails. Climbs along -Z of `yaw`
+## starting at `base` (floor level). Collision comes from the solid treads.
+func stairway(base: Vector3, yaw: float, count: int, rise: float, run: float,
+		width: float, tread_mat: Material, frame_mat: Material) -> void:
+	stair_steps(base, yaw, count, rise, run, width, tread_mat)
+	var total_rise := count * rise
+	var total_run := count * run
+	var slope_len := sqrt(total_rise * total_rise + total_run * total_run)
+	for side in [-1.0, 1.0]:
+		# Sloped stringer beam hiding the stair-step zigzag from the side
+		var stringer := deco_box(Vector3(0.14, 0.55, slope_len),
+			base + Vector3(side * (width * 0.5 + 0.07), total_rise * 0.5 - 0.18,
+				-total_run * 0.5).rotated(Vector3.UP, yaw), frame_mat, yaw)
+		stringer.rotation.x = -atan2(total_rise, total_run)
+		# Handrail following the slope
+		var rail := deco_box(Vector3(0.07, 0.07, slope_len),
+			base + Vector3(side * (width * 0.5 + 0.07), total_rise * 0.5 + 0.95,
+				-total_run * 0.5).rotated(Vector3.UP, yaw), frame_mat, yaw)
+		rail.rotation.x = -atan2(total_rise, total_run)
+		for i in range(0, count, 2):
+			deco_box(Vector3(0.06, 0.95, 0.06),
+				base + Vector3(side * (width * 0.5 + 0.07), i * rise + 0.55,
+					-(i + 0.5) * run).rotated(Vector3.UP, yaw), frame_mat, yaw)
+
+## Shipping container: corrugated body, corner posts, top/bottom frames, and
+## door detail on one end. Collides as one box.
+func container_prop(pos: Vector3, yaw: float, tint: Color) -> void:
+	var body := pbr_mat("corrugatedsteel005", 0.45, tint, 0.8, 0.4)
+	var frame := mat(tint.darkened(0.55), 0.6, 0.5)
+	var size := Vector3(7, 2.5, 2.6)
+	solid_box(size, pos + Vector3(0, 1.25, 0), body, yaw)
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			deco_box(Vector3(0.18, 2.56, 0.18), pos + Vector3(cx * 3.45, 1.25, cz * 1.25)
+				.rotated(Vector3.UP, yaw), frame, yaw)
+	for cy in [0.06, 2.46]:
+		deco_box(Vector3(7.06, 0.14, 2.66), pos + Vector3(0, cy, 0), frame, yaw)
+	# Door end: hinge bars + locking rods
+	for dz in [-0.7, -0.25, 0.25, 0.7]:
+		deco_box(Vector3(0.08, 2.3, 0.08), pos + Vector3(3.56, 1.25, dz)
+			.rotated(Vector3.UP, yaw), frame, yaw)
+
+## Wooden crate with frame battens and a lid seam (collides as one box).
+func crate_prop(pos: Vector3, side: float, yaw: float, tint := Color(0.85, 0.78, 0.65)) -> void:
+	var planks := pbr_mat("planks021", 0.55, tint, 0.9)
+	var batten := mat(tint.darkened(0.5), 0.85)
+	solid_box(Vector3(side, side, side), pos + Vector3(0, side * 0.5, 0), planks, yaw)
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			deco_box(Vector3(0.1, side + 0.04, 0.1),
+				pos + Vector3(cx * (side * 0.5 - 0.03), side * 0.5, cz * (side * 0.5 - 0.03))
+					.rotated(Vector3.UP, yaw), batten, yaw)
+	deco_box(Vector3(side + 0.05, 0.08, side + 0.05),
+		pos + Vector3(0, side - 0.1, 0), batten, yaw)
+
+## Industrial barrel with rim rings (collides as a cylinder).
+func barrel_prop(pos: Vector3, color: Color, radius := 0.42, height := 1.15) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mi.mesh = mesh
+	mi.material_override = mat(color, 0.55, 0.45)
+	body.add_child(mi)
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+	body.position = pos + Vector3(0, height * 0.5, 0)
+	var ring_mat := mat(color.darkened(0.45), 0.5, 0.6)
+	for ry in [-height * 0.28, 0.0, height * 0.28]:
+		var ring := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = radius + 0.03
+		rm.bottom_radius = radius + 0.03
+		rm.height = 0.07
+		ring.mesh = rm
+		ring.material_override = ring_mat
+		body.add_child(ring)
+		ring.position = Vector3(0, ry, 0)
+
+## Classical/structural column: base, shaft, capital (collides on the shaft).
+func column_prop(pos: Vector3, height: float, material: Material,
+		trim_mat: Material, side := 1.0) -> void:
+	deco_box(Vector3(side * 1.3, 0.4, side * 1.3), pos + Vector3(0, 0.2, 0), trim_mat)
+	solid_box(Vector3(side, height, side), pos + Vector3(0, height * 0.5, 0), material)
+	deco_box(Vector3(side * 1.25, 0.35, side * 1.25),
+		pos + Vector3(0, height - 0.18, 0), trim_mat)
+
+## Yellow/black hazard stripe band (deco): alternating angled blocks.
+func hazard_stripe(length: float, pos: Vector3, yaw: float, width := 0.4) -> void:
+	var yellow := mat(Color(0.95, 0.75, 0.1), 0.7)
+	var black := mat(Color(0.08, 0.08, 0.08), 0.7)
+	var count := maxi(int(length / 0.45), 2)
+	for i in count:
+		var along := -length * 0.5 + (i + 0.5) * (length / count)
+		deco_box(Vector3(length / count + 0.01, 0.03, width),
+			pos + Vector3(along, 0, 0).rotated(Vector3.UP, yaw),
+			yellow if i % 2 == 0 else black, yaw)
+
+## Wall-mounted work light: housing + emissive face + real light source.
+func wall_light(pos: Vector3, yaw: float, color: Color, energy := 1.4,
+		light_range := 8.0) -> void:
+	deco_box(Vector3(0.5, 0.22, 0.3), pos, mat(Color(0.07, 0.07, 0.08), 0.5, 0.6), yaw)
+	deco_box(Vector3(0.42, 0.1, 0.26), pos + Vector3(0, -0.13, 0).rotated(Vector3.UP, yaw),
+		glow(color, 2.6), yaw)
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = light_range
+	add_child(l)
+	l.position = pos + Vector3(0, -0.4, 0)
+
+## Straight pipe run between two points with flange rings (deco only).
+func pipe_run(p_from: Vector3, p_to: Vector3, radius: float, material: Material) -> void:
+	var mid := (p_from + p_to) * 0.5
+	var length := p_from.distance_to(p_to)
+	var pipe := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	pipe.mesh = mesh
+	pipe.material_override = material
+	add_child(pipe)
+	pipe.position = mid
+	var dir := (p_to - p_from).normalized()
+	if absf(dir.dot(Vector3.UP)) < 0.999:
+		pipe.basis = Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.RIGHT, PI / 2)
+	for t in [0.12, 0.5, 0.88]:
+		var flange := MeshInstance3D.new()
+		var fm := CylinderMesh.new()
+		fm.top_radius = radius + 0.05
+		fm.bottom_radius = radius + 0.05
+		fm.height = 0.08
+		flange.mesh = fm
+		flange.material_override = material
+		add_child(flange)
+		flange.position = p_from.lerp(p_to, t)
+		flange.basis = pipe.basis
+
+## Louvered vent grille (deco): frame + slats. Faces -Z of `yaw`.
+func vent_prop(pos: Vector3, yaw: float, w := 1.2, h := 0.9) -> void:
+	var frame := mat(Color(0.12, 0.13, 0.14), 0.55, 0.6)
+	var slat := mat(Color(0.2, 0.21, 0.23), 0.5, 0.7)
+	deco_box(Vector3(w, h, 0.1), pos, frame, yaw)
+	for i in 4:
+		deco_box(Vector3(w - 0.16, 0.08, 0.05),
+			pos + Vector3(0, -h * 0.5 + (i + 0.8) * h / 5.0, -0.06).rotated(Vector3.UP, yaw),
+			slat, yaw)
+
+## Antenna mast with cross-arms and a blinking beacon (deco only).
+func antenna_prop(pos: Vector3, height: float, beacon_color := Color(1.0, 0.25, 0.2)) -> void:
+	var steel := mat(Color(0.32, 0.34, 0.38), 0.5, 0.7)
+	deco_box(Vector3(0.6, 0.5, 0.6), pos + Vector3(0, 0.25, 0), steel)
+	deco_box(Vector3(0.16, height, 0.16), pos + Vector3(0, height * 0.5, 0), steel)
+	for i in 3:
+		var y := height * (0.45 + 0.2 * i)
+		deco_box(Vector3(1.5 - 0.35 * i, 0.07, 0.07), pos + Vector3(0, y, 0), steel)
+	var beacon := deco_box(Vector3(0.18, 0.18, 0.18),
+		pos + Vector3(0, height + 0.1, 0), glow(beacon_color, 3.0))
+	var tw := beacon.create_tween().set_loops()
+	tw.tween_property(beacon, "scale", Vector3.ONE * 0.45, 0.8) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(beacon, "scale", Vector3.ONE, 0.8) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
