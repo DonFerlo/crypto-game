@@ -37,7 +37,7 @@ func _environment() -> void:
 	env.background_color = Color(0.015, 0.01, 0.045)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.32, 0.26, 0.55)
-	env.ambient_light_energy = 1.9
+	env.ambient_light_energy = 2.2
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.18, 0.08, 0.35)
 	env.fog_density = 0.007
@@ -45,7 +45,7 @@ func _environment() -> void:
 
 func _ground() -> void:
 	# Wet asphalt: mirror-low roughness so SSR reflects every neon sign
-	var asphalt := pbr_mat("asphalt010", 0.22, Color(0.5, 0.52, 0.7), 0.25, 0.15)
+	var asphalt := pbr_mat("asphalt010", 0.22, Color(0.62, 0.64, 0.84), 0.25, 0.15)
 	solid_box(Vector3(56, 1, 56), Vector3(0, -0.5, 0), asphalt)
 	# Sidewalk curb band hugging each facade (paving, slightly raised)
 	var paving := pbr_mat("pavingstones070", 0.3, Color(0.42, 0.44, 0.6), 0.6)
@@ -314,8 +314,8 @@ func _streetlights() -> void:
 			glow(Color(0.85, 0.9, 1.0), 2.4))
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.8, 0.85, 1.0)
-		l.light_energy = 1.6
-		l.omni_range = 9.0
+		l.light_energy = 2.2
+		l.omni_range = 11.0
 		add_child(l)
 		l.position = p + Vector3(1.0, 4.2, 0)
 
