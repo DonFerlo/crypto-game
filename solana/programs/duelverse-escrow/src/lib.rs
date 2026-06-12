@@ -118,6 +118,77 @@ pub mod duelverse_escrow {
         **ctx.accounts.host.to_account_info().try_borrow_mut_lamports()? += total - stake;
         Ok(())
     }
+
+    // --- player vaults ----------------------------------------------------
+
+    /// Open a player's deposit vault, optionally funding it in the same tx.
+    pub fn create_vault(ctx: Context<CreateVault>, deposit_lamports: u64) -> Result<()> {
+        let v = &mut ctx.accounts.vault;
+        v.owner = ctx.accounts.owner.key();
+        v.username = [0u8; USERNAME_LEN];
+        v.wins = 0;
+        v.losses = 0;
+        v.bump = ctx.bumps.vault;
+        if deposit_lamports > 0 {
+            system_program::transfer(
+                CpiContext::new(
+                    ctx.accounts.system_program.to_account_info(),
+                    system_program::Transfer {
+                        from: ctx.accounts.owner.to_account_info(),
+                        to: ctx.accounts.vault.to_account_info(),
+                    },
+                ),
+                deposit_lamports,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Top up the vault from the owner's wallet.
+    pub fn deposit(ctx: Context<Deposit>, lamports: u64) -> Result<()> {
+        require!(lamports > 0, EscrowError::ZeroAmount);
+        system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.to_account_info(),
+                system_program::Transfer {
+                    from: ctx.accounts.owner.to_account_info(),
+                    to: ctx.accounts.vault.to_account_info(),
+                },
+            ),
+            lamports,
+        )
+    }
+
+    /// Owner-only withdrawal back to the wallet; must leave rent in place.
+    pub fn withdraw(ctx: Context<Withdraw>, lamports: u64) -> Result<()> {
+        require!(lamports > 0, EscrowError::ZeroAmount);
+        let vault_info = ctx.accounts.vault.to_account_info();
+        let rent_min = Rent::get()?.minimum_balance(PlayerVault::SPACE);
+        let spendable = vault_info.lamports().saturating_sub(rent_min);
+        require!(lamports <= spendable, EscrowError::InsufficientVaultBalance);
+        **vault_info.try_borrow_mut_lamports()? -= lamports;
+        **ctx.accounts.owner.to_account_info().try_borrow_mut_lamports()? += lamports;
+        Ok(())
+    }
+
+    /// Set/replace the on-chain display name: 3-16 chars of A-Z, 0-9, _.
+    pub fn set_username(ctx: Context<SetUsername>, name: String) -> Result<()> {
+        let bytes = name.as_bytes();
+        require!(
+            bytes.len() >= USERNAME_MIN && bytes.len() <= USERNAME_LEN,
+            EscrowError::BadUsername
+        );
+        require!(
+            bytes
+                .iter()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'_'),
+            EscrowError::BadUsername
+        );
+        let mut buf = [0u8; USERNAME_LEN];
+        buf[..bytes.len()].copy_from_slice(bytes);
+        ctx.accounts.vault.username = buf;
+        Ok(())
+    }
 }
 
 #[repr(u8)]
@@ -144,6 +215,22 @@ pub struct Match {
 
 impl Match {
     pub const SPACE: usize = 8 + 32 * 3 + 8 + 1 + 8 + 8 + 8 + 1;
+}
+
+pub const USERNAME_LEN: usize = 16;
+pub const USERNAME_MIN: usize = 3;
+
+#[account]
+pub struct PlayerVault {
+    pub owner: Pubkey,
+    pub username: [u8; USERNAME_LEN],
+    pub wins: u32,
+    pub losses: u32,
+    pub bump: u8,
+}
+
+impl PlayerVault {
+    pub const SPACE: usize = 8 + 32 + USERNAME_LEN + 4 + 4 + 1;
 }
 
 #[derive(Accounts)]
@@ -205,6 +292,45 @@ pub struct TimeoutRefund<'info> {
     pub match_account: Account<'info, Match>,
 }
 
+#[derive(Accounts)]
+pub struct CreateVault<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(
+        init,
+        payer = owner,
+        space = PlayerVault::SPACE,
+        seeds = [b"vault", owner.key().as_ref()],
+        bump
+    )]
+    pub vault: Account<'info, PlayerVault>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Deposit<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [b"vault", owner.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [b"vault", owner.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+}
+
+#[derive(Accounts)]
+pub struct SetUsername<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [b"vault", owner.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+}
+
 #[error_code]
 pub enum EscrowError {
     #[msg("stake must be > 0")]
@@ -229,4 +355,14 @@ pub enum EscrowError {
     NotCancellable,
     #[msg("settle timeout not reached yet")]
     TimeoutNotReached,
+    #[msg("amount must be > 0")]
+    ZeroAmount,
+    #[msg("vault balance too low (rent must stay)")]
+    InsufficientVaultBalance,
+    #[msg("username must be 3-16 chars of A-Z 0-9 _")]
+    BadUsername,
+    #[msg("match funding mode mismatch")]
+    WrongFunding,
+    #[msg("vault does not belong to that player")]
+    WrongVault,
 }
