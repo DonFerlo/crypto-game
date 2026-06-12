@@ -26,6 +26,7 @@ pub mod duelverse_escrow {
         m.created_at = Clock::get()?.unix_timestamp;
         m.locked_at = 0;
         m.seed = seed;
+        m.funded = Funding::Wallet as u8;
         m.bump = ctx.bumps.match_account;
         system_program::transfer(
             CpiContext::new(
@@ -42,6 +43,7 @@ pub mod duelverse_escrow {
     /// Challenger matches the stake; the escrow locks until settlement.
     pub fn join_match(ctx: Context<JoinMatch>) -> Result<()> {
         let m = &mut ctx.accounts.match_account;
+        require!(m.funded == Funding::Wallet as u8, EscrowError::WrongFunding);
         require!(m.state == MatchState::Open as u8, EscrowError::NotJoinable);
         require_keys_neq!(ctx.accounts.challenger.key(), m.host, EscrowError::SelfPlay);
         m.challenger = ctx.accounts.challenger.key();
@@ -65,6 +67,7 @@ pub mod duelverse_escrow {
     /// which closes it.
     pub fn settle(ctx: Context<Settle>, winner: Pubkey) -> Result<()> {
         let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Wallet as u8, EscrowError::WrongFunding);
         require!(m.state == MatchState::Locked as u8, EscrowError::NotLocked);
         require!(
             winner == m.host || winner == m.challenger,
@@ -90,6 +93,7 @@ pub mod duelverse_escrow {
     /// Host backs out before anyone joined: full refund, escrow closes.
     pub fn cancel(ctx: Context<Cancel>) -> Result<()> {
         let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Wallet as u8, EscrowError::WrongFunding);
         require!(m.state == MatchState::Open as u8, EscrowError::NotCancellable);
         ctx.accounts.match_account.state = MatchState::Cancelled as u8;
         let escrow_info = ctx.accounts.match_account.to_account_info();
@@ -103,6 +107,7 @@ pub mod duelverse_escrow {
     /// return both stakes. Rent goes back to the host who paid it.
     pub fn timeout_refund(ctx: Context<TimeoutRefund>) -> Result<()> {
         let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Wallet as u8, EscrowError::WrongFunding);
         require!(m.state == MatchState::Locked as u8, EscrowError::NotLocked);
         let now = Clock::get()?.unix_timestamp;
         require!(
@@ -189,6 +194,143 @@ pub mod duelverse_escrow {
         ctx.accounts.vault.username = buf;
         Ok(())
     }
+
+    // --- vault-funded matches ----------------------------------------------
+
+    /// Host opens a match staked from their vault. The host wallet still
+    /// signs (and pays the match account's rent + fees); the stake itself
+    /// moves vault -> escrow.
+    pub fn create_match_from_vault(
+        ctx: Context<CreateMatchFromVault>,
+        seed: u64,
+        stake: u64,
+    ) -> Result<()> {
+        require!(stake > 0, EscrowError::ZeroStake);
+        let m = &mut ctx.accounts.match_account;
+        m.host = ctx.accounts.host.key();
+        m.challenger = Pubkey::default();
+        m.authority = ctx.accounts.authority.key();
+        m.stake = stake;
+        m.state = MatchState::Open as u8;
+        m.created_at = Clock::get()?.unix_timestamp;
+        m.locked_at = 0;
+        m.seed = seed;
+        m.funded = Funding::Vault as u8;
+        m.bump = ctx.bumps.match_account;
+        move_from_vault(
+            &ctx.accounts.vault.to_account_info(),
+            &ctx.accounts.match_account.to_account_info(),
+            stake,
+        )
+    }
+
+    /// Challenger matches the stake from their vault; escrow locks.
+    pub fn join_match_from_vault(ctx: Context<JoinMatchFromVault>) -> Result<()> {
+        let m = &mut ctx.accounts.match_account;
+        require!(m.funded == Funding::Vault as u8, EscrowError::WrongFunding);
+        require!(m.state == MatchState::Open as u8, EscrowError::NotJoinable);
+        require_keys_neq!(ctx.accounts.challenger.key(), m.host, EscrowError::SelfPlay);
+        m.challenger = ctx.accounts.challenger.key();
+        m.state = MatchState::Locked as u8;
+        m.locked_at = Clock::get()?.unix_timestamp;
+        let stake = m.stake;
+        move_from_vault(
+            &ctx.accounts.vault.to_account_info(),
+            &ctx.accounts.match_account.to_account_info(),
+            stake,
+        )
+    }
+
+    /// Settle a vault-funded match: fee to authority, the rest into the
+    /// winner's vault; win/loss counters update on both vaults.
+    pub fn settle_vault(ctx: Context<SettleVault>, winner: Pubkey) -> Result<()> {
+        let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Vault as u8, EscrowError::WrongFunding);
+        require!(m.state == MatchState::Locked as u8, EscrowError::NotLocked);
+        require!(
+            winner == m.host || winner == m.challenger,
+            EscrowError::NotAParticipant
+        );
+        let loser = if winner == m.host { m.challenger } else { m.host };
+        require_keys_eq!(ctx.accounts.winner_vault.owner, winner, EscrowError::WrongVault);
+        require_keys_eq!(ctx.accounts.loser_vault.owner, loser, EscrowError::WrongVault);
+        let pot = m.stake.checked_mul(2).unwrap();
+        let fee = pot.checked_mul(FEE_BPS).unwrap() / 10_000;
+        ctx.accounts.match_account.state = MatchState::Settled as u8;
+        ctx.accounts.winner_vault.wins += 1;
+        ctx.accounts.loser_vault.losses += 1;
+        let escrow_info = ctx.accounts.match_account.to_account_info();
+        let total = escrow_info.lamports();
+        **escrow_info.try_borrow_mut_lamports()? = 0;
+        **ctx.accounts.authority.to_account_info().try_borrow_mut_lamports()? += fee;
+        **ctx.accounts.winner_vault.to_account_info().try_borrow_mut_lamports()? +=
+            total - fee;
+        Ok(())
+    }
+
+    /// Host backs out of a vault-funded match before anyone joined: stake
+    /// (and the rent the host wallet paid) returns to the host's vault.
+    pub fn cancel_vault(ctx: Context<CancelVault>) -> Result<()> {
+        let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Vault as u8, EscrowError::WrongFunding);
+        require!(m.state == MatchState::Open as u8, EscrowError::NotCancellable);
+        ctx.accounts.match_account.state = MatchState::Cancelled as u8;
+        let escrow_info = ctx.accounts.match_account.to_account_info();
+        let total = escrow_info.lamports();
+        **escrow_info.try_borrow_mut_lamports()? = 0;
+        **ctx.accounts.vault.to_account_info().try_borrow_mut_lamports()? += total;
+        Ok(())
+    }
+
+    /// Timeout backstop for vault-funded matches: stakes return to both
+    /// vaults; rent goes to the host's vault.
+    pub fn timeout_refund_vault(ctx: Context<TimeoutRefundVault>) -> Result<()> {
+        let m = &ctx.accounts.match_account;
+        require!(m.funded == Funding::Vault as u8, EscrowError::WrongFunding);
+        require!(m.state == MatchState::Locked as u8, EscrowError::NotLocked);
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            now >= m.locked_at + SETTLE_TIMEOUT_SECS,
+            EscrowError::TimeoutNotReached
+        );
+        require_keys_eq!(ctx.accounts.host_vault.owner, m.host, EscrowError::WrongVault);
+        require_keys_eq!(
+            ctx.accounts.challenger_vault.owner,
+            m.challenger,
+            EscrowError::WrongVault
+        );
+        let stake = m.stake;
+        ctx.accounts.match_account.state = MatchState::Refunded as u8;
+        let escrow_info = ctx.accounts.match_account.to_account_info();
+        let total = escrow_info.lamports();
+        **escrow_info.try_borrow_mut_lamports()? = 0;
+        **ctx.accounts.challenger_vault.to_account_info().try_borrow_mut_lamports()? += stake;
+        **ctx.accounts.host_vault.to_account_info().try_borrow_mut_lamports()? +=
+            total - stake;
+        Ok(())
+    }
+}
+
+/// Debit a program-owned vault and credit the match escrow, leaving the
+/// vault rent-exempt. Both accounts are owned by this program, so this is a
+/// direct lamport move, not a CPI.
+fn move_from_vault<'info>(
+    vault: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    lamports: u64,
+) -> Result<()> {
+    let rent_min = Rent::get()?.minimum_balance(PlayerVault::SPACE);
+    let spendable = vault.lamports().saturating_sub(rent_min);
+    require!(lamports <= spendable, EscrowError::InsufficientVaultBalance);
+    **vault.try_borrow_mut_lamports()? -= lamports;
+    **to.try_borrow_mut_lamports()? += lamports;
+    Ok(())
+}
+
+#[repr(u8)]
+pub enum Funding {
+    Wallet = 0,
+    Vault = 1,
 }
 
 #[repr(u8)]
@@ -210,11 +352,12 @@ pub struct Match {
     pub created_at: i64,
     pub locked_at: i64,
     pub seed: u64,
+    pub funded: u8,
     pub bump: u8,
 }
 
 impl Match {
-    pub const SPACE: usize = 8 + 32 * 3 + 8 + 1 + 8 + 8 + 8 + 1;
+    pub const SPACE: usize = 8 + 32 * 3 + 8 + 1 + 8 + 8 + 8 + 1 + 1;
 }
 
 pub const USERNAME_LEN: usize = 16;
@@ -290,6 +433,68 @@ pub struct TimeoutRefund<'info> {
     pub challenger: UncheckedAccount<'info>,
     #[account(mut)]
     pub match_account: Account<'info, Match>,
+}
+
+#[derive(Accounts)]
+#[instruction(seed: u64)]
+pub struct CreateMatchFromVault<'info> {
+    #[account(mut)]
+    pub host: Signer<'info>,
+    #[account(mut, seeds = [b"vault", host.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+    /// CHECK: only stored; the game server's pubkey that may settle.
+    pub authority: UncheckedAccount<'info>,
+    #[account(
+        init,
+        payer = host,
+        space = Match::SPACE,
+        seeds = [b"match", host.key().as_ref(), &seed.to_le_bytes()],
+        bump
+    )]
+    pub match_account: Account<'info, Match>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct JoinMatchFromVault<'info> {
+    #[account(mut)]
+    pub challenger: Signer<'info>,
+    #[account(mut, seeds = [b"vault", challenger.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+    #[account(mut)]
+    pub match_account: Account<'info, Match>,
+}
+
+#[derive(Accounts)]
+pub struct SettleVault<'info> {
+    #[account(mut, address = match_account.authority @ EscrowError::WrongAuthority)]
+    pub authority: Signer<'info>,
+    #[account(mut)]
+    pub match_account: Account<'info, Match>,
+    #[account(mut)]
+    pub winner_vault: Account<'info, PlayerVault>,
+    #[account(mut)]
+    pub loser_vault: Account<'info, PlayerVault>,
+}
+
+#[derive(Accounts)]
+pub struct CancelVault<'info> {
+    #[account(mut, address = match_account.host @ EscrowError::WrongHost)]
+    pub host: Signer<'info>,
+    #[account(mut, seeds = [b"vault", host.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, PlayerVault>,
+    #[account(mut)]
+    pub match_account: Account<'info, Match>,
+}
+
+#[derive(Accounts)]
+pub struct TimeoutRefundVault<'info> {
+    #[account(mut)]
+    pub match_account: Account<'info, Match>,
+    #[account(mut)]
+    pub host_vault: Account<'info, PlayerVault>,
+    #[account(mut)]
+    pub challenger_vault: Account<'info, PlayerVault>,
 }
 
 #[derive(Accounts)]
