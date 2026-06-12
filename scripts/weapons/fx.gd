@@ -111,6 +111,7 @@ static func play_2d(node: Node, path: String, volume_db := 0.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = load(path)
 	p.volume_db = volume_db
+	p.bus = &"SFX"
 	node.get_tree().current_scene.add_child(p)
 	p.play()
 	p.finished.connect(p.queue_free)

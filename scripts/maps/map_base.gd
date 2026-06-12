@@ -98,7 +98,7 @@ func add_spawn(pos: Vector3, face_toward: Vector3) -> void:
 func setup_environment(env: Environment, sun_color := Color(0.8, 0.85, 1.0),
 		sun_energy := 0.6, sun_angle := Vector3(-0.9, -0.6, -0.4)) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
+	env.glow_enabled = Settings.glow_enabled()
 	env.glow_intensity = 0.9
 	env.glow_bloom = 0.15
 	# Screen-space depth: reflections on glossy floors, contact shadows in corners
@@ -122,7 +122,7 @@ func setup_environment(env: Environment, sun_color := Color(0.8, 0.85, 1.0),
 		var sun := DirectionalLight3D.new()
 		sun.light_color = sun_color
 		sun.light_energy = sun_energy
-		sun.shadow_enabled = true
+		sun.shadow_enabled = Settings.shadows_enabled()
 		sun.shadow_bias = 0.03
 		add_child(sun)
 		sun.look_at_from_position(Vector3.ZERO - sun_angle * 30.0, Vector3.ZERO, Vector3.UP)

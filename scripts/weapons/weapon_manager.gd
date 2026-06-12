@@ -33,9 +33,11 @@ func _ready() -> void:
 	_audio = AudioStreamPlayer3D.new()
 	_audio.max_distance = 80.0
 	_audio.unit_size = 14.0
+	_audio.bus = &"SFX"
 	add_child(_audio)
 	_reload_audio = AudioStreamPlayer3D.new()
 	_reload_audio.max_distance = 25.0
+	_reload_audio.bus = &"SFX"
 	add_child(_reload_audio)
 
 func current_def() -> Dictionary:

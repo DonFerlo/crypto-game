@@ -52,7 +52,6 @@ var intent_aim := false
 
 var look_yaw := 0.0
 var look_pitch := 0.0
-var mouse_sensitivity := 0.0024
 
 var _coyote := 0.0
 var _sliding := false
@@ -148,7 +147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_bot or not alive or control_mode != ControlMode.LOCAL:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := mouse_sensitivity * (0.45 if intent_aim else 1.0)
+		var sens := Settings.sensitivity * (Settings.ads_mult if intent_aim else 1.0)
 		look_yaw -= event.relative.x * sens
 		look_pitch = clampf(look_pitch - event.relative.y * sens, -1.35, 1.35)
 
