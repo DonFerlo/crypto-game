@@ -74,6 +74,11 @@ static func cta_button(text: String) -> Button:
 	var pressed := style.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(0.05, 0.7, 0.5)
 	b.add_theme_stylebox_override("pressed", pressed)
+	var disabled := style.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.16, 0.18, 0.22)
+	disabled.border_color = Color(0.3, 0.32, 0.38)
+	b.add_theme_stylebox_override("disabled", disabled)
+	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.58, 0.65))
 	return b
 
 ## Small bordered status chip ("◎ 4.20 SOL", username) for the top bar.

@@ -3,8 +3,6 @@ extends Control
 ## -> ensure username -> lobby. On desktop (or with no wallet bridge) it
 ## forwards straight to the lobby, keeping today's flow.
 
-const NAME_RE := "^[A-Z0-9_]{3,16}$"
-
 var _penguin: Node3D
 var _status: Label
 var _panel: VBoxContainer
@@ -19,9 +17,9 @@ func _ready() -> void:
 	_build_frame()
 	_show_connect()
 	Wallet.wallet_connected.connect(func(_pk: String) -> void:
-		_status.text = "WALLET CONNECTED — CHECKING VAULT…"
+		_status.text = "WALLET CONNECTED — LOADING VAULT…"
 		Wallet.refresh_vault())
-	Wallet.vault_updated.connect(_on_vault_updated)
+	Wallet.vault_updated.connect(func() -> void: _enter_lobby())
 	Wallet.tx_done.connect(_on_tx_done)
 
 func _process(delta: float) -> void:
@@ -68,91 +66,13 @@ func _show_connect() -> void:
 	skip.pressed.connect(_enter_lobby)
 	_panel.add_child(skip)
 
-func _show_deposit() -> void:
-	_clear_panel()
-	_status.text = "FUND YOUR VAULT TO PLAY STAKED DUELS"
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel.add_child(row)
-	var amount := LineEdit.new()
-	amount.text = "0.5"
-	amount.custom_minimum_size = Vector2(120, 44)
-	row.add_child(amount)
-	row.add_child(UiKit.label("SOL", 16, UiKit.SOLANA))
-	var dep := UiKit.cta_button("DEPOSIT & CREATE VAULT")
-	dep.custom_minimum_size = Vector2(360, 56)
-	dep.pressed.connect(func() -> void:
-		var sol := amount.text.strip_edges().to_float()
-		if sol <= 0.0:
-			_status.text = "ENTER A POSITIVE AMOUNT"
-			return
-		_status.text = "CONFIRM IN PHANTOM…"
-		if Wallet.vault_exists:
-			Wallet.deposit(sol)
-		else:
-			Wallet.create_vault(sol))
-	_panel.add_child(dep)
-	var skip := UiKit.button("SKIP FOR NOW", 13)
-	skip.pressed.connect(_after_deposit)
-	_panel.add_child(skip)
-
-func _show_username() -> void:
-	_clear_panel()
-	_status.text = "PICK YOUR DUELIST NAME (3-16: A-Z 0-9 _)"
-	var name_edit := LineEdit.new()
-	name_edit.placeholder_text = "USERNAME"
-	name_edit.max_length = 16
-	name_edit.custom_minimum_size = Vector2(360, 44)
-	name_edit.text_changed.connect(func(t: String) -> void:
-		var up := t.to_upper()
-		if up != t:
-			name_edit.text = up
-			name_edit.caret_column = up.length())
-	_panel.add_child(name_edit)
-	var set_btn := UiKit.cta_button("CLAIM NAME")
-	set_btn.custom_minimum_size = Vector2(360, 56)
-	set_btn.pressed.connect(func() -> void:
-		var n := name_edit.text.strip_edges().to_upper()
-		var re := RegEx.create_from_string(NAME_RE)
-		if re.search(n) == null:
-			_status.text = "NAME MUST BE 3-16 CHARS OF A-Z 0-9 _"
-			return
-		_status.text = "CONFIRM IN PHANTOM…"
-		Wallet.set_username(n))
-	_panel.add_child(set_btn)
-	var skip := UiKit.button("SKIP FOR NOW", 13)
-	skip.pressed.connect(_enter_lobby)
-	_panel.add_child(skip)
-
-func _on_vault_updated() -> void:
-	if not Wallet.vault_exists:
-		_show_deposit()
-	elif Wallet.username.is_empty():
-		_show_username()
-	else:
-		_enter_lobby()
-
-func _on_tx_done(ok: bool, what: String, detail: String) -> void:
-	if not ok:
-		if detail.contains("PHANTOM_NOT_FOUND"):
-			_status.text = "PHANTOM NOT FOUND — INSTALL IT, OR PLAY WITHOUT WALLET"
-		else:
-			_status.text = ("%s FAILED: %s" % [what, detail]).to_upper().left(90)
+func _on_tx_done(ok: bool, _what: String, detail: String) -> void:
+	if ok:
 		return
-	match what:
-		"create_vault", "deposit":
-			_status.text = "DEPOSIT CONFIRMED"
-			Wallet.refresh_vault()
-		"set_username":
-			_status.text = "NAME CLAIMED"
-			Wallet.refresh_vault()
-
-func _after_deposit() -> void:
-	if Wallet.vault_exists and Wallet.username.is_empty():
-		_show_username()
+	if detail.contains("PHANTOM_NOT_FOUND"):
+		_status.text = "PHANTOM NOT FOUND — INSTALL IT, OR PLAY WITHOUT WALLET"
 	else:
-		_enter_lobby()
+		_status.text = ("CONNECT FAILED: %s" % detail).to_upper().left(90)
 
 func _enter_lobby() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

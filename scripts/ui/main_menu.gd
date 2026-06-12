@@ -22,6 +22,8 @@ var _name_chip: PanelContainer
 var _advanced_panel: PanelContainer
 var _wallet_panel: PanelContainer
 var _wallet_status: Label
+var _duel_btn: Button
+var _duel_hint: Label
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -32,16 +34,31 @@ func _ready() -> void:
 		Wallet.tx_done.connect(_on_wallet_tx)
 		if Wallet.is_connected_wallet():
 			Wallet.refresh_vault()
+	_update_duel_gate()
 
 func _refresh_wallet_chips() -> void:
 	(_balance_chip.get_child(0) as Label).text = "◎ %.2f SOL" % GameState.vault_sol
 	if not Wallet.username.is_empty():
 		(_name_chip.get_child(0) as Label).text = "🐧 " + Wallet.username
+	_update_duel_gate()
+
+## A connected wallet must cover the stake from its vault; otherwise FIND
+## DUEL greys out until they deposit. Desktop / no-wallet play is ungated.
+func _update_duel_gate() -> void:
+	if _duel_btn == null:
+		return
+	var gated := Wallet.available() and Wallet.is_connected_wallet() \
+		and Wallet.spendable_sol < GameState.stake_sol
+	_duel_btn.disabled = gated
+	_duel_hint.visible = gated
+	if gated:
+		_duel_hint.text = "DEPOSIT ◎ %.2f IN THE WALLET TAB TO PLAY" \
+			% (GameState.stake_sol - Wallet.spendable_sol)
 
 func _on_wallet_tx(ok: bool, what: String, detail: String) -> void:
 	if _wallet_status == null:
 		return
-	if what in ["deposit", "withdraw", "create_vault"]:
+	if what in ["deposit", "withdraw", "create_vault", "set_username"]:
 		if ok:
 			_wallet_status.text = "%s CONFIRMED" % what.to_upper()
 			Wallet.refresh_vault()
@@ -97,6 +114,23 @@ func _build_wallet_panel() -> void:
 			_wallet_status.text = "CONFIRM IN PHANTOM…"
 			Wallet.withdraw(sol))
 	row.add_child(wd)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	v.add_child(name_row)
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = "USERNAME (A-Z 0-9 _)"
+	name_edit.max_length = 16
+	name_edit.custom_minimum_size = Vector2(180, 38)
+	name_row.add_child(name_edit)
+	var claim := UiKit.button("CLAIM NAME", 13)
+	claim.pressed.connect(func() -> void:
+		var n := name_edit.text.strip_edges().to_upper()
+		if RegEx.create_from_string("^[A-Z0-9_]{3,16}$").search(n) == null:
+			_wallet_status.text = "NAME MUST BE 3-16 CHARS OF A-Z 0-9 _"
+			return
+		_wallet_status.text = "CONFIRM IN PHANTOM…"
+		Wallet.set_username(n))
+	name_row.add_child(claim)
 
 func _build_top_bar() -> void:
 	var bar := MarginContainer.new()
@@ -197,10 +231,13 @@ func _build_bottom_left() -> void:
 	_pot_label = UiKit.label("Winner takes ◎ %.2f pot" % GameState.pot(), 11, UiKit.MUTED)
 	cv.add_child(_pot_label)
 
-	var duel := UiKit.cta_button("FIND DUEL")
-	duel.custom_minimum_size = Vector2(300, 62)
-	duel.pressed.connect(_find_online_duel)
-	box.add_child(duel)
+	_duel_btn = UiKit.cta_button("FIND DUEL")
+	_duel_btn.custom_minimum_size = Vector2(300, 62)
+	_duel_btn.pressed.connect(_find_online_duel)
+	box.add_child(_duel_btn)
+	_duel_hint = UiKit.label("", 12, Color(1.0, 0.75, 0.3))
+	_duel_hint.visible = false
+	box.add_child(_duel_hint)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)
 	box.add_child(row2)
@@ -425,6 +462,7 @@ func _change_stake(dir: int) -> void:
 	GameState.enemy_stake_sol = _stakes[_stake_idx]
 	_stake_label.text = "STAKE ◎ %.2f" % _stakes[_stake_idx]
 	_pot_label.text = "Winner takes ◎ %.2f pot" % GameState.pot()
+	_update_duel_gate()
 
 func _start_match() -> void:
 	FX.play_2d(self, "res://audio/ui_click.wav")
