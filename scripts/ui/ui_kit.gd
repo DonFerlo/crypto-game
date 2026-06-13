@@ -96,6 +96,53 @@ static func panel(border := ACCENT) -> PanelContainer:
 		flat_style(Color(0.03, 0.02, 0.1, 0.85), border, 1, 12))
 	return p
 
+## Frosted "glass" panel from the Broadcast Hero mock: low-alpha dark bg,
+## faint white border, larger radius, roomy margins.
+static func glass_panel(radius := 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := flat_style(Color(0.03, 0.035, 0.085, 0.62), Color(1, 1, 1, 0.10),
+		1, radius)
+	s.content_margin_left = 16.0
+	s.content_margin_right = 16.0
+	s.content_margin_top = 14.0
+	s.content_margin_bottom = 14.0
+	p.add_theme_stylebox_override("panel", s)
+	return p
+
+## Pill-shaped chip (fully rounded) for the top bar account chips.
+static func pill(text: String, border: Color, color: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel",
+		flat_style(Color(0.02, 0.015, 0.07, 0.7), border, 1, 18))
+	p.add_child(label(text, 14, color))
+	return p
+
+## Slim underline tab: transparent body, muted text; the active tab gets
+## white text and a 2px SOLANA bottom border. Hover underlines in CYAN.
+static func tab_button(text: String, active := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 15)
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0, 0, 0, 0)
+	s.content_margin_left = 14.0
+	s.content_margin_right = 14.0
+	s.content_margin_top = 10.0
+	s.content_margin_bottom = 8.0
+	if active:
+		s.border_color = SOLANA
+		s.border_width_bottom = 2
+	var hover := s.duplicate() as StyleBoxFlat
+	hover.border_color = CYAN
+	hover.border_width_bottom = 2
+	for state in ["normal", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(state, s)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_color_override("font_color", Color.WHITE if active else MUTED)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.46, 0.6))
+	return b
+
 static func slider(value: float, min_v: float, max_v: float, step: float) -> HSlider:
 	var s := HSlider.new()
 	s.min_value = min_v
