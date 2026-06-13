@@ -188,7 +188,17 @@ class MinimapOverlay:
 				p - fwd * 3.5 - side * 4.0]), UiKit.SOLANA)
 
 func show_stake_banner(entry_fee: float) -> void:
-	_banner.text = "STAKED MATCH — ◎%.2f ENTRY" % entry_fee
+	_banner.text = "STAKED MATCH ◎%.2f — SIGN ENTRY IN PHANTOM" % entry_fee
+	_banner.visible = true
+	_banner_timer = 12.0
+
+func show_stake_result(ok: bool, detail: String) -> void:
+	if ok:
+		_banner.text = "ENTRY CONFIRMED — YOU'RE IN THE POOL"
+		_banner.add_theme_color_override("font_color", UiKit.SOLANA)
+	else:
+		_banner.text = "ENTRY FAILED — %s" % detail.to_upper().left(40)
+		_banner.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3))
 	_banner.visible = true
 	_banner_timer = 6.0
 

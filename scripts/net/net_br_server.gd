@@ -186,7 +186,10 @@ func _physics_process(delta: float) -> void:
 			if f.alive and f.move_state != DuelPlayer.MoveState.NORMAL:
 				all_landed = false
 				break
-		if all_landed or _drop_left <= 0.0:
+		# Staked matches always run the full drop window so players have time
+		# to sign enter_royale; free matches start as soon as everyone lands.
+		var ready := _drop_left <= 0.0 or (all_landed and onchain.is_empty())
+		if ready:
 			phase = 1
 			_verify_and_lock_stakes()
 			zone.set_physics_process(true)

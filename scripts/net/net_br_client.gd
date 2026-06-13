@@ -49,17 +49,27 @@ func _ready() -> void:
 	hud = BrHud.new()
 	hud.setup(self)
 	add_child(hud)
-	# Staked match: the server opened an on-chain pool; the entry-fee signing
-	# UI (Phantom enter_royale during the drop) lands with the wallet bridge
-	# pass — until then this banner tells players a pool exists.
+	# Staked match: the server opened an on-chain pool. Sign enter_royale now,
+	# during the drop — the server verifies entries at landing (~25s window).
+	# No wallet (desktop/bot) just skips it; the server refunds if <2 pay.
 	var onchain: Dictionary = pb.get("onchain", {})
 	if not onchain.is_empty():
 		hud.show_stake_banner(float(onchain.get("entry_fee", 0.0)))
+		if not bot_pilot and Wallet.available() and Wallet.is_connected_wallet():
+			Wallet.tx_done.connect(_on_stake_tx)
+			Wallet.enter_royale(str(onchain.get("royale", "")))
 	Net.net_snapshot.connect(_on_snapshot)
 	Net.net_event.connect(_on_event)
 	Net.disconnected.connect(_on_server_gone)
 	if not OS.has_feature("web") and not bot_pilot:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_stake_tx(ok: bool, what: String, detail: String) -> void:
+	if what != "enter_royale":
+		return
+	Wallet.tx_done.disconnect(_on_stake_tx)
+	if hud:
+		hud.show_stake_result(ok, detail)
 
 func _exit_tree() -> void:
 	Net.net_snapshot.disconnect(_on_snapshot)
