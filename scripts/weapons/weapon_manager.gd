@@ -7,6 +7,9 @@ signal weapon_changed(index: int)
 signal ammo_changed
 signal hit_confirmed(damage: float, killed: bool, headshot: bool)
 signal fired
+## Cosmetic reload lifecycle for the viewmodel; carries no gameplay state.
+signal reload_started
+signal reload_finished
 
 var owner_player: DuelPlayer
 ## Net roles: headless server runs damage without FX; a client's cosmetic
@@ -74,7 +77,9 @@ func switch_to(index: int, force := false) -> void:
 	if br_mode and not owned[index]:
 		return
 	current = index
-	_reloading = false
+	if _reloading:
+		_reloading = false
+		reload_finished.emit()
 	_switch_lock = 0.35
 	_cooldown = maxf(_cooldown, 0.15)
 	weapon_changed.emit(index)
@@ -85,6 +90,7 @@ func start_reload() -> void:
 		return
 	_reloading = true
 	_reload_left = current_def().reload_time
+	reload_started.emit()
 	if fx_enabled and ResourceLoader.exists("res://audio/reload.wav"):
 		_reload_audio.stream = load("res://audio/reload.wav")
 		_reload_audio.play()
@@ -95,7 +101,9 @@ func refill_all() -> void:
 			continue
 		mags[i] = defs[i].mag
 		reserves[i] = defs[i].reserve
-	_reloading = false
+	if _reloading:
+		_reloading = false
+		reload_finished.emit()
 	ammo_changed.emit()
 
 # --- BR inventory -----------------------------------------------------------
@@ -158,6 +166,7 @@ func _process(delta: float) -> void:
 			mags[current] += take
 			reserves[current] -= take
 			_reloading = false
+			reload_finished.emit()
 			ammo_changed.emit()
 
 func try_fire() -> bool:
