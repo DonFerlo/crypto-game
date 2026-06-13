@@ -160,9 +160,25 @@ func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 	var ice := pbr_mat("snow006", 0.18, Color(0.85, 0.9, 0.98))
 	var dark := mat(Color(0.16, 0.2, 0.26), 0.6, 0.3)
 	var h := 12.0
-	# The shelf: solid block with a walkable top
+	# The shelf: solid block with a walkable top. Rock skirt + vertical ribs
+	# break up the big faces (premium rule: no large flat primitives).
 	solid_box(Vector3(s * 2, h, s * 1.7), c + Vector3(0, h * 0.5, 0), ice)
 	deco_box(Vector3(s * 2 + 0.4, 0.5, s * 1.7 + 0.4), c + Vector3(0, h + 0.25, 0), dark)
+	var skirt := bumpy_mat(Color(0.22, 0.26, 0.32), 0.95, 0.0, 0.9)
+	deco_box(Vector3(s * 2 + 0.7, 2.2, s * 1.7 + 0.7), c + Vector3(0, 1.1, 0), skirt)
+	for face in [[Vector3(0, 0, s * 0.85), 0.0], [Vector3(0, 0, -s * 0.85), 0.0],
+			[Vector3(s, 0, 0), PI * 0.5], [Vector3(-s, 0, 0), PI * 0.5]]:
+		var n: Vector3 = face[0]
+		var fyaw: float = face[1]
+		var width := s * 2 if fyaw != 0.0 else s * 1.7
+		var ribs := int(width / 10.0)
+		for i in ribs + 1:
+			var along := -width * 0.5 + i * (width / maxf(ribs, 1.0))
+			deco_box(Vector3(0.5, h - 1.0, 0.5),
+				c + n + Vector3(along, h * 0.5 - 0.3, 0).rotated(Vector3.UP, fyaw),
+				dark, fyaw)
+	deco_box(Vector3(s * 2 + 0.5, 0.14, s * 1.7 + 0.5),
+		c + Vector3(0, h - 0.6, 0), glow(Color(0.3, 0.8, 1.0), 1.6))
 	# Two long access ramps on opposite faces (south + west). Each climbs
 	# along local -Z from a ground point 28m out, topping out just past the
 	# shelf lip so the navmesh stitches. No railings in v1 — revisit if the
@@ -190,8 +206,11 @@ func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 ## Open southern ground: tilted solar arrays as low cover rows, one pavilion,
 ## scattered crates. Rotation space, long sightlines (Solar Courtyard's language).
 func district_solar_flats(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
-	var panel := mat(Color(0.08, 0.12, 0.3), 0.15, 0.8)
-	var stand := mat(Color(0.3, 0.3, 0.32), 0.6, 0.5)
+	var panel := mat(Color(0.1, 0.16, 0.38), 0.1, 0.85)
+	panel.emission_enabled = true
+	panel.emission = Color(0.12, 0.3, 0.65)
+	panel.emission_energy_multiplier = 0.8  # solar glass sheen, reads at range
+	var stand := mat(Color(0.42, 0.43, 0.46), 0.55, 0.55)
 	var stone := pbr_mat("pavingstones070", 0.3, Color(0.6, 0.58, 0.52))
 	# Three rows of solar arrays: solid stands (crouch cover) + tilted deco panels
 	for row in 3:

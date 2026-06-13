@@ -7,7 +7,7 @@ func _ready() -> void:
 	name = "NeonBasin"
 	map_size = 200.0
 	_environment()
-	build_ground(pbr_mat("rock035", 0.12, Color(0.42, 0.46, 0.42)))
+	build_ground(pbr_mat("rock035", 0.12, Color(0.58, 0.62, 0.58)))
 	build_water_boundary()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xBA51  # fixed: layout is identical for every client/server
@@ -22,20 +22,20 @@ func _ready() -> void:
 func _environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.05, 0.09)
+	env.background_color = Color(0.05, 0.08, 0.14)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.4, 0.45, 0.55)
-	env.ambient_light_energy = 0.9
+	env.ambient_light_color = Color(0.5, 0.56, 0.66)
+	env.ambient_light_energy = 1.25
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.3, 0.42, 0.5)
-	env.fog_density = 0.004
-	setup_environment(env, Color(0.75, 0.82, 1.0), 0.7, Vector3(-0.8, -0.5, -0.3))
+	env.fog_light_color = Color(0.36, 0.48, 0.58)
+	env.fog_density = 0.0012  # must stay readable across the full 200m map
+	setup_environment(env, Color(0.85, 0.88, 1.0), 1.1, Vector3(-0.8, -0.5, -0.3))
 
 ## Scattered cover on the open ground between districts so rotations are
 ## dangerous but playable (spec §2a layout grammar).
 func _connective_tissue(rng: RandomNumberGenerator) -> void:
 	var rock := bumpy_mat(Color(0.35, 0.37, 0.4), 0.9, 0.0, 0.8)
-	scatter_cover(rock, 7341, 26, 38.0, 92.0,
+	scatter_cover(rock, 7341, 23, 38.0, 92.0,
 		[Vector3.ZERO, Vector3(-60, 0, -55), Vector3(55, 0, -60), Vector3(0, 0, 60)], 26.0)
 	for i in 24:
 		var ang := rng.randf() * TAU
