@@ -3,8 +3,8 @@ use anchor_lang::system_program;
 
 declare_id!("2A2Mkv1NnfMX2KzEUzHVyx1MH1MRWSyxTrFKJr6ipBY4");
 
-/// House fee taken from the pot on settlement, in basis points (3%).
-pub const FEE_BPS: u64 = 300;
+/// House fee taken from the pot on settlement, in basis points (1.5%).
+pub const FEE_BPS: u64 = 150;
 /// After this long in LOCKED without a settle, anyone may trigger a refund.
 /// This is the backstop against a crashed game server holding funds hostage.
 pub const SETTLE_TIMEOUT_SECS: i64 = 3600;
@@ -121,6 +121,160 @@ pub mod duelverse_escrow {
         **escrow_info.try_borrow_mut_lamports()? = 0;
         **ctx.accounts.challenger.to_account_info().try_borrow_mut_lamports()? += stake;
         **ctx.accounts.host.to_account_info().try_borrow_mut_lamports()? += total - stake;
+        Ok(())
+    }
+
+    // --- battle royale (BR-4) ----------------------------------------------
+
+    /// Game server opens an N-player royale pool. The server pays rent and is
+    /// the only key allowed to lock/settle. `payout_bps` splits the post-fee
+    /// pot over up to 3 places (best-first) and must sum to 10_000.
+    pub fn create_royale(
+        ctx: Context<CreateRoyale>,
+        seed: u64,
+        entry_fee: u64,
+        max_players: u8,
+        payout_bps: [u16; 3],
+    ) -> Result<()> {
+        require!(entry_fee > 0, EscrowError::ZeroStake);
+        require!(
+            max_players >= 2 && max_players as usize <= ROYALE_MAX_PLAYERS,
+            EscrowError::BadRoyaleSize
+        );
+        let sum: u64 = payout_bps.iter().map(|b| *b as u64).sum();
+        require!(sum == 10_000, EscrowError::BadPayoutTable);
+        let r = &mut ctx.accounts.royale;
+        r.authority = ctx.accounts.authority.key();
+        r.entry_fee = entry_fee;
+        r.max_players = max_players;
+        r.state = MatchState::Open as u8;
+        r.players = [Pubkey::default(); ROYALE_MAX_PLAYERS];
+        r.player_count = 0;
+        r.payout_bps = payout_bps;
+        r.created_at = Clock::get()?.unix_timestamp;
+        r.locked_at = 0;
+        r.seed = seed;
+        r.bump = ctx.bumps.royale;
+        Ok(())
+    }
+
+    /// A player deposits the entry fee and takes a roster slot.
+    pub fn enter_royale(ctx: Context<EnterRoyale>) -> Result<()> {
+        let r = &mut ctx.accounts.royale;
+        require!(r.state == MatchState::Open as u8, EscrowError::NotJoinable);
+        require!(
+            (r.player_count as usize) < r.max_players as usize,
+            EscrowError::RoyaleFull
+        );
+        let player = ctx.accounts.player.key();
+        require!(
+            !r.players[..r.player_count as usize].contains(&player),
+            EscrowError::AlreadyEntered
+        );
+        let idx = r.player_count as usize;
+        r.players[idx] = player;
+        r.player_count += 1;
+        let fee = r.entry_fee;
+        system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.to_account_info(),
+                system_program::Transfer {
+                    from: ctx.accounts.player.to_account_info(),
+                    to: ctx.accounts.royale.to_account_info(),
+                },
+            ),
+            fee,
+        )
+    }
+
+    /// Server locks the roster at drop time. The on-chain 2-entrant floor:
+    /// solo lobbies (bots only) can never wager.
+    pub fn lock_royale(ctx: Context<AuthRoyale>) -> Result<()> {
+        let r = &mut ctx.accounts.royale;
+        require!(r.state == MatchState::Open as u8, EscrowError::NotJoinable);
+        require!(r.player_count >= 2, EscrowError::NotEnoughPlayers);
+        r.state = MatchState::Locked as u8;
+        r.locked_at = Clock::get()?.unix_timestamp;
+        Ok(())
+    }
+
+    /// Server reports final placements (best human first). Remaining accounts
+    /// are the paid places in that order; pot minus house fee splits per
+    /// `payout_bps`, rounding dust + rent go to the authority.
+    pub fn settle_royale<'info>(
+        ctx: Context<'_, '_, 'info, 'info, AuthRoyale<'info>>,
+        placements: Vec<Pubkey>,
+    ) -> Result<()> {
+        let r = &ctx.accounts.royale;
+        require!(r.state == MatchState::Locked as u8, EscrowError::NotLocked);
+        let places = r.payout_places().min(placements.len());
+        require!(places > 0, EscrowError::BadPlacements);
+        require!(
+            ctx.remaining_accounts.len() >= places,
+            EscrowError::BadPlacements
+        );
+        for p in placements.iter() {
+            require!(
+                r.players[..r.player_count as usize].contains(p),
+                EscrowError::NotAParticipant
+            );
+        }
+        let pot = r.entry_fee.checked_mul(r.player_count as u64).unwrap();
+        let fee = pot.checked_mul(FEE_BPS).unwrap() / 10_000;
+        let payable = pot - fee;
+        let payout_bps = r.payout_bps;
+        ctx.accounts.royale.state = MatchState::Settled as u8;
+        let escrow_info = ctx.accounts.royale.to_account_info();
+        let total = escrow_info.lamports();
+        **escrow_info.try_borrow_mut_lamports()? = 0;
+        let mut paid: u64 = 0;
+        for i in 0..places {
+            let acc = &ctx.remaining_accounts[i];
+            require_keys_eq!(acc.key(), placements[i], EscrowError::WinnerAccountMismatch);
+            let cut = payable.checked_mul(payout_bps[i] as u64).unwrap() / 10_000;
+            **acc.try_borrow_mut_lamports()? += cut;
+            paid += cut;
+        }
+        // fee + rent + rounding dust to the authority (it paid the rent)
+        **ctx.accounts.authority.to_account_info().try_borrow_mut_lamports()? +=
+            total - paid;
+        Ok(())
+    }
+
+    /// Server aborts an unlocked royale: every entrant refunded, rent back to
+    /// the authority. Remaining accounts = entrants in roster order.
+    pub fn cancel_royale<'info>(
+        ctx: Context<'_, '_, 'info, 'info, AuthRoyale<'info>>,
+    ) -> Result<()> {
+        let r = &ctx.accounts.royale;
+        require!(r.state == MatchState::Open as u8, EscrowError::NotCancellable);
+        refund_royale_entrants(
+            &ctx.accounts.royale,
+            ctx.remaining_accounts,
+            &ctx.accounts.authority.to_account_info(),
+        )?;
+        ctx.accounts.royale.state = MatchState::Cancelled as u8;
+        Ok(())
+    }
+
+    /// Server never settled: after the timeout anyone may return all entry
+    /// fees. Remaining accounts = entrants in roster order.
+    pub fn timeout_refund_royale<'info>(
+        ctx: Context<'_, '_, 'info, 'info, TimeoutRoyale<'info>>,
+    ) -> Result<()> {
+        let r = &ctx.accounts.royale;
+        require!(r.state == MatchState::Locked as u8, EscrowError::NotLocked);
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            now >= r.locked_at + SETTLE_TIMEOUT_SECS,
+            EscrowError::TimeoutNotReached
+        );
+        refund_royale_entrants(
+            &ctx.accounts.royale,
+            ctx.remaining_accounts,
+            &ctx.accounts.rent_collector.to_account_info(),
+        )?;
+        ctx.accounts.royale.state = MatchState::Refunded as u8;
         Ok(())
     }
 
@@ -327,6 +481,33 @@ fn move_from_vault<'info>(
     Ok(())
 }
 
+/// Refund every entrant their entry fee; whatever is left (rent + dust) goes
+/// to `rent_to`. Used by both cancel and timeout paths.
+fn refund_royale_entrants<'info>(
+    r: &Account<'info, RoyaleMatch>,
+    entrant_accounts: &[AccountInfo<'info>],
+    rent_to: &AccountInfo<'info>,
+) -> Result<()> {
+    let n = r.player_count as usize;
+    require!(entrant_accounts.len() >= n, EscrowError::BadPlacements);
+    let fee = r.entry_fee;
+    let escrow_info = r.to_account_info();
+    let total = escrow_info.lamports();
+    **escrow_info.try_borrow_mut_lamports()? = 0;
+    let mut paid: u64 = 0;
+    for i in 0..n {
+        require_keys_eq!(
+            entrant_accounts[i].key(),
+            r.players[i],
+            EscrowError::WinnerAccountMismatch
+        );
+        **entrant_accounts[i].try_borrow_mut_lamports()? += fee;
+        paid += fee;
+    }
+    **rent_to.try_borrow_mut_lamports()? += total - paid;
+    Ok(())
+}
+
 #[repr(u8)]
 pub enum Funding {
     Wallet = 0,
@@ -358,6 +539,33 @@ pub struct Match {
 
 impl Match {
     pub const SPACE: usize = 8 + 32 * 3 + 8 + 1 + 8 + 8 + 8 + 1 + 1;
+}
+
+pub const ROYALE_MAX_PLAYERS: usize = 16;
+
+#[account]
+pub struct RoyaleMatch {
+    pub authority: Pubkey,
+    pub entry_fee: u64,
+    pub max_players: u8,
+    pub state: u8,
+    pub players: [Pubkey; ROYALE_MAX_PLAYERS],
+    pub player_count: u8,
+    pub payout_bps: [u16; 3],
+    pub created_at: i64,
+    pub locked_at: i64,
+    pub seed: u64,
+    pub bump: u8,
+}
+
+impl RoyaleMatch {
+    pub const SPACE: usize =
+        8 + 32 + 8 + 1 + 1 + 32 * ROYALE_MAX_PLAYERS + 1 + 6 + 8 + 8 + 8 + 1;
+
+    /// How many places actually pay (trailing zero bps entries don't).
+    pub fn payout_places(&self) -> usize {
+        self.payout_bps.iter().filter(|b| **b > 0).count()
+    }
 }
 
 pub const USERNAME_LEN: usize = 16;
@@ -536,6 +744,52 @@ pub struct SetUsername<'info> {
     pub vault: Account<'info, PlayerVault>,
 }
 
+#[derive(Accounts)]
+#[instruction(seed: u64)]
+pub struct CreateRoyale<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(
+        init,
+        payer = authority,
+        space = RoyaleMatch::SPACE,
+        seeds = [b"royale", authority.key().as_ref(), &seed.to_le_bytes()],
+        bump
+    )]
+    pub royale: Account<'info, RoyaleMatch>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct EnterRoyale<'info> {
+    #[account(mut)]
+    pub player: Signer<'info>,
+    #[account(mut)]
+    pub royale: Account<'info, RoyaleMatch>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Authority-gated royale ops (lock, settle, cancel).
+#[derive(Accounts)]
+pub struct AuthRoyale<'info> {
+    #[account(mut, address = royale.authority @ EscrowError::WrongAuthority)]
+    pub authority: Signer<'info>,
+    #[account(mut)]
+    pub royale: Account<'info, RoyaleMatch>,
+}
+
+/// Timeout refund: anyone may crank it; leftovers go to `rent_collector`,
+/// which must be the authority that paid the rent.
+#[derive(Accounts)]
+pub struct TimeoutRoyale<'info> {
+    pub cranker: Signer<'info>,
+    /// CHECK: validated against the stored authority.
+    #[account(mut, address = royale.authority @ EscrowError::WrongAuthority)]
+    pub rent_collector: UncheckedAccount<'info>,
+    #[account(mut)]
+    pub royale: Account<'info, RoyaleMatch>,
+}
+
 #[error_code]
 pub enum EscrowError {
     #[msg("stake must be > 0")]
@@ -570,4 +824,16 @@ pub enum EscrowError {
     WrongFunding,
     #[msg("vault does not belong to that player")]
     WrongVault,
+    #[msg("royale size must be 2-16 players")]
+    BadRoyaleSize,
+    #[msg("payout table must sum to 10000 bps")]
+    BadPayoutTable,
+    #[msg("royale roster is full")]
+    RoyaleFull,
+    #[msg("player already entered this royale")]
+    AlreadyEntered,
+    #[msg("royale needs at least 2 entrants to lock")]
+    NotEnoughPlayers,
+    #[msg("placements/refund accounts invalid or incomplete")]
+    BadPlacements,
 }
