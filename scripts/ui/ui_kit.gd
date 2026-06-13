@@ -55,7 +55,24 @@ static func button(text: String, font_size := 16) -> Button:
 	disabled.border_color = Color(0.25, 0.25, 0.4)
 	b.add_theme_stylebox_override("disabled", disabled)
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.46, 0.6))
+	_wire_hover_sfx(b)
 	return b
+
+## Soft tick on hover for any button. Plays a one-shot through the button's
+## tree on the SFX bus; skips when disabled. Click/confirm sounds stay with
+## the specific action handlers.
+static func _wire_hover_sfx(b: Button) -> void:
+	b.mouse_entered.connect(func() -> void:
+		if b.disabled or not b.is_inside_tree():
+			return
+		if not ResourceLoader.exists("res://audio/ui_hover.wav"):
+			return
+		var p := AudioStreamPlayer.new()
+		p.stream = load("res://audio/ui_hover.wav")
+		p.bus = &"SFX"
+		b.get_tree().current_scene.add_child(p)
+		p.play()
+		p.finished.connect(p.queue_free))
 
 ## Big slanted call-to-action (the FIND DUEL button from the mockup).
 static func cta_button(text: String) -> Button:
@@ -79,6 +96,7 @@ static func cta_button(text: String) -> Button:
 	disabled.border_color = Color(0.3, 0.32, 0.38)
 	b.add_theme_stylebox_override("disabled", disabled)
 	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.58, 0.65))
+	_wire_hover_sfx(b)
 	return b
 
 ## Small bordered status chip ("◎ 4.20 SOL", username) for the top bar.

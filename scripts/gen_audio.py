@@ -108,6 +108,9 @@ write_wav("reload.wav", mix(tone(0.05, 500, 50, "square"),
                             delayed(tone(0.05, 700, 50, "square"), 0.35),
                             delayed(tone(0.06, 420, 45, "square"), 0.8)))
 write_wav("ui_click.wav", tone(0.05, 950, 60))
+write_wav("ui_hover.wav", [s * 0.4 for s in tone(0.03, 1500, 90)])  # soft tick
+write_wav("ui_equip.wav", mix(tone(0.08, 660, 20), delayed(tone(0.10, 880, 16), 0.06),
+                              delayed(tone(0.16, 1320, 12), 0.12)))  # confirm chord
 write_wav("round_start.wav", mix(tone(0.15, 660, 12), delayed(tone(0.3, 990, 9), 0.15)))
 write_wav("victory.wav", mix(tone(0.25, 523, 7), delayed(tone(0.25, 659, 7), 0.18),
                              delayed(tone(0.45, 784, 5), 0.36)))

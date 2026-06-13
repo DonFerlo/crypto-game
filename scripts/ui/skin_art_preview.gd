@@ -45,7 +45,7 @@ var _stage_skin := ""
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
 	_refresh()
 
@@ -55,12 +55,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.0, 0.0, 0.0, 0.54)
 	add_child(dim)
 
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		margin.add_theme_constant_override(m, 34)
 	add_child(margin)
@@ -232,6 +232,7 @@ func _equip() -> void:
 	Settings.selected_skin = _skin_id
 	Settings.save_settings()
 	_refresh()
+	FX.play_2d(self, "res://audio/ui_equip.wav")
 	skin_equipped.emit()
 
 func _add_skin_button(row: HBoxContainer, skin_id: String) -> void:
