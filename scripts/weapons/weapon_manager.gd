@@ -103,6 +103,8 @@ func _process(delta: float) -> void:
 func try_fire() -> bool:
 	if _cooldown > 0.0 or _switch_lock > 0.0 or _reloading or not owner_player.alive:
 		return false
+	if owner_player.move_state != DuelPlayer.MoveState.NORMAL:
+		return false  # weapons locked during BR skydive/glide
 	if mags[current] <= 0:
 		start_reload()
 		return false
@@ -189,6 +191,9 @@ func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
 		FX.tracer(owner_player.get_tree().current_scene, muzzle, end_point, d.tracer_color)
 
 func _muzzle_position(origin: Vector3, dir: Vector3) -> Vector3:
-	# Approximate gun muzzle: in front of the character's chest along aim dir.
+	# Local FP player: tracers/flash from the on-screen viewmodel gun.
+	if owner_player.viewmodel and owner_player.viewmodel.visible:
+		return owner_player.viewmodel.muzzle_global()
+	# Bots / remote players: approximate muzzle in front of the chest.
 	var chest := owner_player.chest_position()
 	return chest + dir * 0.9 + Vector3(0, 0.15, 0)

@@ -30,11 +30,23 @@ const FALL_MIN_SPEED := 15.0
 const FALL_MAX_SPEED := 30.0
 const FALL_MAX_DAMAGE := 70.0
 
+# Skydive/glide drop-in (BR). Glide auto-deploys near the ground; its fall
+# speed sits under FALL_MIN_SPEED so glide landings never damage.
+const DROP_AIR_SPEED := 12.0
+const DROP_MAX_FALL := 38.0
+const GLIDE_FALL_SPEED := 5.0
+const GLIDE_AIR_SPEED := 10.0
+const GLIDE_DEPLOY_HEIGHT := 30.0
+
 ## Who drives this body: LOCAL gathers device input (offline player and the
 ## client's own predicted body), DRIVEN gets intents written externally each
 ## tick (bot brain or server applying a remote client's input), PUPPET is a
 ## client-side render proxy (no physics; transform comes from snapshots).
 enum ControlMode { LOCAL, DRIVEN, PUPPET }
+
+## BR movement phases: NORMAL is all duel gameplay; DROPPING/GLIDING is the
+## battle-royale skydive-in (weapons locked until landed).
+enum MoveState { NORMAL, DROPPING, GLIDING }
 
 var display_name := "PLAYER"
 var is_bot := false
@@ -62,6 +74,7 @@ var look_yaw := 0.0
 var look_pitch := 0.0
 
 var fall_damage_enabled := false
+var move_state := MoveState.NORMAL
 var _was_airborne := false
 var _peak_fall_speed := 0.0
 
@@ -87,6 +100,7 @@ func _ready() -> void:
 	add_child(weapons)
 	if not is_bot:
 		_build_camera()
+		viewmodel.setup(self)
 	floor_snap_length = 0.4
 
 func _build_body() -> void:
@@ -111,8 +125,14 @@ func _build_camera() -> void:
 	camera.cull_mask &= ~(1 << 1)  # don't render layer 2: the player's own body
 	cam_pivot.add_child(camera)
 	camera.current = true
+	viewmodel = FPViewmodel.new()
+	viewmodel.name = "Viewmodel"
+	camera.add_child(viewmodel)
 
 var gun_mount: Node3D
+var viewmodel: FPViewmodel
+## True while the sniper scope overlay is up (driven by camera feel).
+var scoped := false
 
 ## Returns true only for the local human player — the one body that should be
 ## invisible to its own FP camera (layer 2) while remaining visible to opponents.
@@ -121,11 +141,13 @@ func _hide_from_own_camera() -> bool:
 
 ## Recursively moves all VisualInstance3D nodes in the subtree to the given
 ## render layer bitmask. Used to push/pull the local body between layer 1 and 2.
-func _set_layer_recursive(n: Node, layer: int) -> void:
+## Also moves Label3D nodes (e.g. the chest "SOL" text) — intentional for the
+## local body so the own-camera cull mask hides them too.
+func _set_layer_recursive(n: Node, layer_mask: int) -> void:
 	if n is VisualInstance3D:
-		(n as VisualInstance3D).layers = layer
+		(n as VisualInstance3D).layers = layer_mask
 	for c in n.get_children():
-		_set_layer_recursive(c, layer)
+		_set_layer_recursive(c, layer_mask)
 
 func set_character_model(m: Node3D) -> void:
 	if model:
@@ -151,7 +173,7 @@ func _refresh_gun() -> void:
 		_set_layer_recursive(g, 2)
 
 func _gun_kick() -> void:
-	if not gun_mount:
+	if not gun_mount or camera:
 		return
 	gun_mount.position.z = -0.40
 	gun_mount.rotation.x = 0.10  # muzzle flips up, settles back down
@@ -177,6 +199,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens := Settings.sensitivity * (Settings.ads_mult if intent_aim else 1.0)
 		look_yaw -= event.relative.x * sens
 		look_pitch = clampf(look_pitch - event.relative.y * sens, -1.35, 1.35)
+		if viewmodel:
+			viewmodel.add_sway(event.relative)
 
 func _gather_human_intents() -> void:
 	intent_move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -229,6 +253,9 @@ func _physics_process(delta: float) -> void:
 		die(null)
 
 func _apply_movement(delta: float) -> void:
+	if move_state != MoveState.NORMAL:
+		_apply_drop_movement(delta)
+		return
 	var on_floor := is_on_floor()
 	_coyote = COYOTE_TIME if on_floor else maxf(0.0, _coyote - delta)
 	if not on_floor:
@@ -287,6 +314,43 @@ func _apply_movement(delta: float) -> void:
 		_peak_fall_speed = 0.0
 	else:
 		_was_airborne = true
+
+func _apply_drop_movement(delta: float) -> void:
+	var gliding := move_state == MoveState.GLIDING
+	if not gliding and (intent_jump or _height_above_ground() <= GLIDE_DEPLOY_HEIGHT):
+		move_state = MoveState.GLIDING
+		gliding = true
+	intent_jump = false
+	var max_fall := GLIDE_FALL_SPEED if gliding else DROP_MAX_FALL
+	var air_speed := GLIDE_AIR_SPEED if gliding else DROP_AIR_SPEED
+	# Vertical: fall toward the cap (glide brakes hard, freefall accelerates)
+	var rate := GRAVITY * (3.0 if gliding and velocity.y < -max_fall else 1.0)
+	velocity.y = move_toward(velocity.y, -max_fall, rate * delta)
+	var target := _wish_dir() * air_speed
+	velocity.x = move_toward(velocity.x, target.x, AIR_ACCEL * delta)
+	velocity.z = move_toward(velocity.z, target.z, AIR_ACCEL * delta)
+	move_and_slide()
+	if is_on_floor():
+		move_state = MoveState.NORMAL
+		_was_airborne = false
+		_peak_fall_speed = 0.0
+
+func _height_above_ground() -> float:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(global_position,
+		global_position + Vector3.DOWN * 300.0, 1)
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return 999.0
+	return global_position.y - (hit["position"] as Vector3).y
+
+## BR drop-in: place the body high above the map in freefall.
+func start_drop(at: Vector3) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	move_state = MoveState.DROPPING
+	_was_airborne = true
+	_peak_fall_speed = 0.0
 
 func _on_landed() -> void:
 	if not fall_damage_enabled or _peak_fall_speed < FALL_MIN_SPEED:
