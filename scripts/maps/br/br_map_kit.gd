@@ -122,3 +122,62 @@ func district_neon_core(c: Vector3, s: float, rng: RandomNumberGenerator) -> voi
 		crate_prop(c + Vector3(rng.randf_range(-s * 0.3, s * 0.3), 0,
 			rng.randf_range(-s * 0.3, s * 0.3)), 1.3, rng.randf() * TAU)
 	loot_cluster(c, 8, s * 0.7, rng)
+
+## Industrial cluster: open-front warehouse, container maze, pipe runs.
+## Mid-range lanes between machinery (Foundry Crossing's language).
+func district_foundry_yard(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var steel := pbr_mat("corrugatedsteel005", 0.4, Color(0.55, 0.5, 0.45), 0.8, 0.4)
+	var frame := mat(Color(0.12, 0.12, 0.13), 0.55, 0.6)
+	var slab := pbr_mat("concrete034", 0.3, Color(0.42, 0.43, 0.45))
+	deco_box(Vector3(s * 2, 0.05, s * 2), c + Vector3(0, 0.025, 0), slab)
+	# Warehouse: roof on columns, one solid back wall, open front
+	var w := c + Vector3(-s * 0.35, 0, -s * 0.3)
+	panel_wall(Vector3(16, 5.0, 0.5), w + Vector3(0, 2.5, -5.5), steel, frame)
+	for cx in [-7.0, 0.0, 7.0]:
+		column_prop(w + Vector3(cx, 0, 5.5), 5.0, frame, frame, 0.7)
+	solid_box(Vector3(17, 0.5, 12.5), w + Vector3(0, 5.25, 0), steel)
+	hazard_stripe(15.0, w + Vector3(0, 0.06, 5.9), 0.0)
+	wall_light(w + Vector3(0, 4.4, -5.2), 0.0, Color(1.0, 0.7, 0.3))
+	loot_cluster(w, 5, 5.0, rng)
+	# Container maze SE of the warehouse
+	for k in [[Vector3(s * 0.3, 0, s * 0.2), 0.2, Color(0.7, 0.3, 0.2)],
+			[Vector3(s * 0.45, 0, -s * 0.15), 1.75, Color(0.2, 0.4, 0.6)],
+			[Vector3(s * 0.1, 0, s * 0.5), -0.4, Color(0.6, 0.55, 0.2)]]:
+		container_prop(c + k[0], k[1], k[2])
+		add_loot_spawn(c + (k[0] as Vector3) + Vector3(0, 0.5, 3.0))
+	pipe_run(c + Vector3(-s * 0.7, 0.6, s * 0.4), c + Vector3(s * 0.4, 0.6, s * 0.55),
+		0.3, frame)
+	for i in 4:
+		barrel_prop(c + Vector3(rng.randf_range(-s * 0.5, s * 0.5), 0,
+			rng.randf_range(-s * 0.5, s * 0.5)), Color(0.55, 0.2, 0.15))
+	antenna_prop(c + Vector3(-s * 0.7, 0, -s * 0.6), 11.0)
+	cover_mid(c + Vector3(0, 0, 0), rng.randf() * TAU, frame)
+	loot_cluster(c, 6, s * 0.7, rng)
+
+## Raised shelf (~12m): the sniper perch over the basin. Two access ramps,
+## low parapet cover, comms gear on top (Icy Outpost's language).
+func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var ice := pbr_mat("snow006", 0.18, Color(0.85, 0.9, 0.98))
+	var dark := mat(Color(0.16, 0.2, 0.26), 0.6, 0.3)
+	var h := 12.0
+	# The shelf: solid block with a walkable top
+	solid_box(Vector3(s * 2, h, s * 1.7), c + Vector3(0, h * 0.5, 0), ice)
+	deco_box(Vector3(s * 2 + 0.4, 0.5, s * 1.7 + 0.4), c + Vector3(0, h + 0.25, 0), dark)
+	# Two long access ramps on opposite faces (south + west). No railings in
+	# v1 — revisit if the screenshots make the edges read poorly.
+	for r in [[Vector3(0, 0, s * 0.85 + 14.0), 0.0], [Vector3(-s - 14.0, 0, 0), PI * 0.5]]:
+		var base: Vector3 = c + r[0]
+		var yaw: float = r[1]
+		var ramp := solid_box(Vector3(4.0, 0.5, 30.5), Vector3.ZERO, dark, yaw)
+		ramp.position = base + Vector3(0, h * 0.5, -14.0).rotated(Vector3.UP, yaw)
+		# Godot Euler order is YXZ: pitch applies in the already-yawed frame,
+		# so a plain rotation.x slopes the ramp toward the shelf either way.
+		ramp.rotation.x = -atan2(h, 28.0)
+	# Parapet cover on the top edges + comms
+	for e in [Vector3(-s * 0.7, h, -s * 0.6), Vector3(s * 0.7, h, -s * 0.6),
+			Vector3(0, h, s * 0.65)]:
+		cover_low(c + e, 0.0, dark)
+	antenna_prop(c + Vector3(s * 0.5, h, s * 0.3), 9.0, Color(0.3, 0.8, 1.0))
+	crate_prop(c + Vector3(-s * 0.3, h, s * 0.2), 1.4, 0.5, Color(0.7, 0.8, 0.9))
+	loot_cluster(c + Vector3(0, h, 0), 6, s * 0.6, rng)
+	loot_cluster(c, 4, s * 0.9, rng)  # ground level around the base

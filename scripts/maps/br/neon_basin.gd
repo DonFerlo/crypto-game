@@ -12,6 +12,8 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xBA51  # fixed: layout is identical for every client/server
 	district_neon_core(Vector3(0, 0, 0), 24.0, rng)
+	district_foundry_yard(Vector3(-60, 0, -55), 18.0, rng)
+	district_icy_overlook(Vector3(55, 0, -60), 16.0, rng)
 	_connective_tissue(rng)
 	_spawns()
 	bake_navmesh()
