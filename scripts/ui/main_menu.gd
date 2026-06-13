@@ -390,6 +390,8 @@ func _build_right_rail() -> void:
 	for map_id: GameState.MapId in GameState.map_names.keys():
 		var b := UiKit.button("%s   ·   %s" % [GameState.map_names[map_id],
 			GameState.map_taglines[map_id]], 12)
+		b.add_theme_stylebox_override("normal", UiKit.flat_style(
+			Color(0.02, 0.03, 0.09, 0.5), Color(1, 1, 1, 0.10), 1, 8))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(300, 40)
@@ -687,7 +689,7 @@ func _select_map(map_id: GameState.MapId) -> void:
 		var selected := i == int(map_id)
 		_map_buttons[i].button_pressed = selected
 		var style := _map_buttons[i].get_theme_stylebox("normal") as StyleBoxFlat
-		style.border_color = SOLANA if selected else ACCENT
+		style.border_color = SOLANA if selected else Color(1, 1, 1, 0.10)
 		style.set_border_width_all(2 if selected else 1)
 	_map_sel_label.text = "%s SELECTED" % GameState.map_names[map_id].to_upper()
 
