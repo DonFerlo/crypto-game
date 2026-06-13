@@ -5,6 +5,9 @@ Players connect Phantom, stake from a vault, and duel first-to-five.
 Roadmap: `docs/superpowers/specs/2026-06-12-full-game-roadmap.md`.
 Design specs in `docs/superpowers/specs/`, implementation plans in
 `docs/superpowers/plans/` — read the relevant ones before changing a system.
+Premium 3D quality is a core requirement: before changing maps, characters,
+weapons, props, or generated art, read
+`docs/superpowers/specs/2026-06-12-premium-3d-art-direction.md`.
 
 ## Toolchain (nothing is on PATH)
 
@@ -30,6 +33,17 @@ Design specs in `docs/superpowers/specs/`, implementation plans in
    in `previews/` (has a `.gdignore`). Game assets live in `assets/`.
 5. Sim/settings tests must run as SCENES (`res://tests/sim_test.tscn`), never
    `-s script.gd` — script mode has no autoloads, so GameState/Settings are missing.
+6. **Do not ship final graybox art.** Maps, characters, guns, and props need
+   believable structure, material detail, logical routes, and visual inspection
+   per `docs/superpowers/specs/2026-06-12-premium-3d-art-direction.md`.
+7. **Hero assets (guns, characters, signature props) must be Blender→GLB,
+   never primitive stacks.** An asset assembled from `BoxMesh`/`CylinderMesh`
+   in GDScript reads as a toy regardless of materials — real silhouettes need
+   bevelled edges, fused forms, and curvature, which only the Blender pipeline
+   gives you. The code-built guns in `character_factory.gd` are legacy
+   blockout; replace via `tools/blender/`, don't extend them. Read the
+   "Blocky-Asset Anti-Pattern" section of the art direction spec before
+   modeling anything.
 
 ## Verification commands
 
