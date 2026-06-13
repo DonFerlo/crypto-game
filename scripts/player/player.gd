@@ -14,7 +14,7 @@ const CROUCH_SPEED := 3.2
 const ADS_SPEED_MULT := 0.62
 const GROUND_ACCEL := 55.0
 const GROUND_FRICTION := 42.0
-const AIR_ACCEL := 14.0
+const AIR_ACCEL := 20.0
 const JUMP_VELOCITY := 7.2
 const GRAVITY := 19.5
 const COYOTE_TIME := 0.1
@@ -134,6 +134,10 @@ func _build_camera() -> void:
 
 ## True while the sniper scope overlay is up (driven by camera feel).
 var scoped := false
+
+var _land_dip := 0.0
+var _was_on_floor := true
+var _head_bob_phase := 0.0
 
 ## Returns true only for the local human player — the one body that should be
 ## invisible to its own FP camera (layer 2) while remaining visible to opponents.
@@ -306,11 +310,14 @@ func _apply_movement(delta: float) -> void:
 		_coyote = 0.0
 		_sliding = false
 
+	var _pre_slide_fall := velocity.y
 	move_and_slide()
 
 	if is_on_floor():
 		if _was_airborne:
 			_on_landed()
+			# Camera landing dip — scale by pre-landing fall speed
+			_land_dip = clampf(-_pre_slide_fall * 0.012, 0.0, 0.22)
 		_was_airborne = false
 		_peak_fall_speed = 0.0
 	else:
@@ -417,9 +424,27 @@ func _update_camera_feel(delta: float) -> void:
 		target_fov = float(d.ads_fov)
 	elif _horizontal_speed() > WALK_SPEED + 0.5:
 		target_fov = _base_fov + 7.0
+	if _sliding:
+		target_fov += 4.0
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
+	# Eye height follows crouch/slide
 	var eye_y := EYE_CROUCH if (intent_crouch or _sliding) else EYE_STAND
 	cam_pivot.position.y = lerpf(cam_pivot.position.y, eye_y, 10.0 * delta)
+	# Head bob (suppressed while ADS)
+	var sp := _horizontal_speed()
+	if is_on_floor() and sp > 0.5 and not intent_aim:
+		_head_bob_phase += sp * delta * 1.9
+	var bob_amp := 0.0 if intent_aim else 0.035 * clampf(sp / SPRINT_SPEED, 0.0, 1.0)
+	var bob_y := sin(_head_bob_phase * 2.0) * bob_amp
+	var bob_x := cos(_head_bob_phase) * bob_amp * 0.6
+	# Landing dip springs back
+	_land_dip = move_toward(_land_dip, 0.0, 1.4 * delta)
+	camera.position = Vector3(bob_x, bob_y - _land_dip, 0.0)
+	# Roll: strafe lean, stronger while sliding
+	var target_roll := -intent_move.x * 0.025
+	if _sliding:
+		target_roll = 0.07
+	camera.rotation.z = lerpf(camera.rotation.z, target_roll, 8.0 * delta)
 
 func apply_recoil(pitch_kick: float, yaw_kick: float) -> void:
 	look_pitch = clampf(look_pitch + pitch_kick, -1.35, 1.35)
