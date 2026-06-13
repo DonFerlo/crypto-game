@@ -49,6 +49,12 @@ func _ready() -> void:
 	hud = BrHud.new()
 	hud.setup(self)
 	add_child(hud)
+	# Staked match: the server opened an on-chain pool; the entry-fee signing
+	# UI (Phantom enter_royale during the drop) lands with the wallet bridge
+	# pass — until then this banner tells players a pool exists.
+	var onchain: Dictionary = pb.get("onchain", {})
+	if not onchain.is_empty():
+		hud.show_stake_banner(float(onchain.get("entry_fee", 0.0)))
 	Net.net_snapshot.connect(_on_snapshot)
 	Net.net_event.connect(_on_event)
 	Net.disconnected.connect(_on_server_gone)

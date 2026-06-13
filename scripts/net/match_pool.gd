@@ -55,13 +55,14 @@ func start_match(peer_ids: Array, map_id: int, names: Array,
 	m.tree_exited.connect(_on_match_gone.bind(m))
 	return m
 
-## Spins up one isolated Mini Royale (peers + server bots).
-func start_br_match(peer_ids: Array, names: Array, loot_seed: int) -> NetBrServer:
+## Spins up one isolated royale (peers + server bots).
+func start_br_match(peer_ids: Array, names: Array, loot_seed: int,
+		wallets: Array = [], onchain: Dictionary = {}) -> NetBrServer:
 	if not has_capacity(WEIGHT_BR):
 		return null
 	var vp := make_isolated_world()
 	var m := NetBrServer.new()
-	m.setup(peer_ids, names, loot_seed)
+	m.setup(peer_ids, names, loot_seed, wallets, onchain)
 	vp.add_child(m)
 	add_child(vp)
 	_hosts[m] = vp

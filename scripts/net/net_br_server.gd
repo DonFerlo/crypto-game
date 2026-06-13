@@ -10,8 +10,11 @@ const DROP_CAP := 25.0
 
 var peer_ids: Array = []      # slot -> peer_id; bots occupy slots >= peer_ids.size()
 var player_names: Array = []  # one per slot, humans first
+var wallets: Array = []       # wallet pubkey per human slot ("" = no wallet)
 var loot_seed := 0
 var config: BrConfig
+## {royale: pda, entry_fee: float, split: "80/20"} — empty = free match.
+var onchain: Dictionary = {}
 
 var map: BrMapKit
 var zone: BrZone
@@ -29,9 +32,12 @@ var _gone := {}                  # slot -> grace seconds left
 var _loot := {}                  # loot_id -> LootPickup
 var _next_loot_id := 0
 
-func setup(p_peer_ids: Array, p_names: Array, p_loot_seed: int) -> void:
+func setup(p_peer_ids: Array, p_names: Array, p_loot_seed: int,
+		p_wallets: Array = [], p_onchain: Dictionary = {}) -> void:
 	peer_ids = p_peer_ids
 	player_names = p_names
+	wallets = p_wallets
+	onchain = p_onchain
 	loot_seed = p_loot_seed
 	var override := OS.get_environment("DUELVERSE_BR_PLAYERS")
 	var n := clampi(override.to_int(), 2, 16) if override.is_valid_int() else 8
@@ -182,6 +188,7 @@ func _physics_process(delta: float) -> void:
 				break
 		if all_landed or _drop_left <= 0.0:
 			phase = 1
+			_verify_and_lock_stakes()
 			zone.set_physics_process(true)
 			zone.start(config, loot_seed ^ 0x5EED)
 			zone.fighters = fighters
@@ -251,6 +258,7 @@ func _end_match() -> void:
 	_event(NetMsg.Evt.BR_RESULT, [winner_slot, placements])
 	print("[br-net] over: winner slot %d (%s)" % [winner_slot,
 		fighters[winner_slot].display_name if winner_slot != -1 else "none"])
+	_settle_onchain()
 	Net.server_match_over(peer_ids)
 	get_tree().create_timer(1.0).timeout.connect(queue_free)
 
@@ -267,3 +275,81 @@ func _event(kind: int, args: Array) -> void:
 	for id: int in peer_ids:
 		if not _is_gone_peer(id):
 			Net.rpc_id(id, "rpc_event", kind, args)
+
+# --- on-chain stake flow (BR-4) ----------------------------------------------
+# Pool created by net.gd before setup; this side verifies entries at the end
+# of the drop, locks (or cancels) the pool, and settles with placements.
+
+## Blocking helper around solana/scripts/royale_ops.ts (same pattern as the
+## duel's settle_match). Acceptable hitch: runs at drop-end and match-end only.
+static func run_royale_ops(args: Array) -> Dictionary:
+	var solana_dir := ProjectSettings.globalize_path("res://solana")
+	var cmd := "cd " + solana_dir \
+		+ " && export PATH=\"$HOME/.local/share/solana/install/active_release/bin:$PATH\"" \
+		+ " && export ANCHOR_PROVIDER_URL=\"${DUELVERSE_RPC_URL:-https://api.devnet.solana.com}\"" \
+		+ " && export ANCHOR_WALLET=\"${ANCHOR_WALLET:-$HOME/.config/solana/id.json}\"" \
+		+ " && npx ts-node scripts/royale_ops.ts " + " ".join(args.map(func(a: Variant) -> String: return str(a)))
+	var output: Array = []
+	var code := OS.execute("/bin/zsh", ["-lc", cmd], output, true)
+	return {"code": code, "out": "\n".join(output)}
+
+## Eliminate peers whose entry fee never confirmed; lock the pool, or cancel
+## it (full refunds) when fewer than 2 paid humans remain.
+func _verify_and_lock_stakes() -> void:
+	if onchain.is_empty():
+		return
+	var res := run_royale_ops(["status", onchain.royale])
+	if res.code != 0:
+		push_warning("[solana] royale status failed; cancelling stakes")
+		run_royale_ops(["cancel", onchain.royale])
+		onchain = {}
+		return
+	var entered: Array = []
+	for line: String in str(res.out).split("\n"):
+		if line.begins_with("players: "):
+			entered = line.trim_prefix("players: ").split(" ").slice(1)
+	var unpaid: Array[int] = []
+	var paid := 0
+	for slot in peer_ids.size():
+		var w := str(wallets[slot]) if slot < wallets.size() else ""
+		if w != "" and entered.has(w):
+			paid += 1
+		else:
+			unpaid.append(slot)
+	if paid < 2:
+		# Pool never formed: refund and let EVERYONE keep playing for free.
+		print("[solana] <2 paid entries; refunding, match continues unstaked")
+		run_royale_ops(["cancel", onchain.royale])
+		onchain = {}
+		return
+	if run_royale_ops(["lock", onchain.royale]).code != 0:
+		push_warning("[solana] lock failed; match continues unstaked (timeout refund applies)")
+		onchain = {}
+		return
+	# Stakes are live: whoever didn't pay doesn't play.
+	for slot in unpaid:
+		if fighters[slot].alive:
+			print("[solana] slot %d entry not confirmed — eliminated" % slot)
+			fighters[slot].die(null)
+
+## Best-human-first wallets paid per the pool's split.
+func _settle_onchain() -> void:
+	if onchain.is_empty():
+		return
+	# placements[0] is the winner (pushed last); front-to-back = best-first
+	var best_first: Array = []
+	for slot in placements:
+		if slot < peer_ids.size() and slot < wallets.size() \
+				and str(wallets[slot]) != "":
+			best_first.append(str(wallets[slot]))
+	var places := 2 if config.max_players <= 8 else 3
+	best_first = best_first.slice(0, places)
+	if best_first.is_empty():
+		run_royale_ops(["cancel", onchain.royale])
+		return
+	var res := run_royale_ops(["settle", onchain.royale] + best_first)
+	if res.code == 0:
+		print("[solana] royale settled: " + str(res.out))
+	else:
+		push_warning("[solana] royale settle failed (%s); timeout refund applies"
+			% str(res.out))

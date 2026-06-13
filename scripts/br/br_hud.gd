@@ -114,6 +114,11 @@ func _refresh_inventory() -> void:
 	_inv_label.add_theme_color_override("font_color",
 		BrLoot.RARITY_COLORS[w.rarity[w.current]])
 
+func show_stake_banner(entry_fee: float) -> void:
+	_banner.text = "STAKED MATCH — ◎%.2f ENTRY" % entry_fee
+	_banner.visible = true
+	_banner_timer = 6.0
+
 func set_spectate_name(n: String) -> void:
 	_spectate_label.text = "SPECTATING %s — click to cycle" % n
 
