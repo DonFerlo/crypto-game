@@ -8,18 +8,27 @@ extends Node
 ## NOT WIRED IN YET: net.gd still runs a single match via `_active_match`.
 ## Integration steps: docs/superpowers/plans/2026-06-12-concurrent-matches.md.
 
-## Soft cap. A duel is 2 character bodies + static map geometry; a small box
-## handles far more, but the lobby should refuse joins past this rather than
+## Weighted soft cap (spec §8): a duel costs 1, a Mini Royale costs 4 (8
+## bodies + the big map). The lobby refuses joins past this rather than
 ## degrade every running match.
-const MAX_MATCHES := 16
+const MAX_WEIGHT := 16
+const WEIGHT_DUEL := 1
+const WEIGHT_BR := 4
 
-var _hosts := {}  # NetMatchServer -> SubViewport
+var _hosts := {}  # match node -> SubViewport
+var _weights := {}  # match node -> int
 
 func count() -> int:
 	return _hosts.size()
 
-func has_capacity() -> bool:
-	return _hosts.size() < MAX_MATCHES
+func used_weight() -> int:
+	var w := 0
+	for k in _weights:
+		w += int(_weights[k])
+	return w
+
+func has_capacity(weight := WEIGHT_DUEL) -> bool:
+	return used_weight() + weight <= MAX_WEIGHT
 
 ## A rendering-disabled viewport whose only job is owning a physics world.
 static func make_isolated_world() -> SubViewport:
@@ -41,12 +50,28 @@ func start_match(peer_ids: Array, map_id: int, names: Array,
 	vp.add_child(m)
 	add_child(vp)
 	_hosts[m] = vp
+	_weights[m] = WEIGHT_DUEL
 	# NetMatchServer frees itself ~1 s after the result; reap its world then.
 	m.tree_exited.connect(_on_match_gone.bind(m))
 	return m
 
-func _on_match_gone(m: NetMatchServer) -> void:
+## Spins up one isolated Mini Royale (peers + server bots).
+func start_br_match(peer_ids: Array, names: Array, loot_seed: int) -> NetBrServer:
+	if not has_capacity(WEIGHT_BR):
+		return null
+	var vp := make_isolated_world()
+	var m := NetBrServer.new()
+	m.setup(peer_ids, names, loot_seed)
+	vp.add_child(m)
+	add_child(vp)
+	_hosts[m] = vp
+	_weights[m] = WEIGHT_BR
+	m.tree_exited.connect(_on_match_gone.bind(m))
+	return m
+
+func _on_match_gone(m: Node) -> void:
 	var vp: SubViewport = _hosts.get(m)
 	_hosts.erase(m)
+	_weights.erase(m)
 	if is_instance_valid(vp):
 		vp.queue_free()

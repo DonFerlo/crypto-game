@@ -3,7 +3,14 @@ extends RefCounted
 ## Wire formats. Phase 1 uses plain Variant arrays over Godot RPC; manual
 ## byte packing only becomes worth it once bandwidth actually hurts.
 
-enum Evt { FIRED, HIT, DEATH, SCORE, PHASE, RESULT, PICKUP, OPPONENT_LEFT }
+enum Evt { FIRED, HIT, DEATH, SCORE, PHASE, RESULT, PICKUP, OPPONENT_LEFT,
+	# Battle royale (BR-3):
+	BR_PHASE,     # [zone_phase, shrinking]
+	ELIMINATED,   # [victim_slot, killer_slot, placement, alive_count]
+	LOOT_TAKEN,   # [loot_id]
+	LOOT_DROP,    # [loot_id, weapon, rarity, pos]
+	BR_RESULT,    # [winner_slot, placements: Array of slots, eliminated-first]
+}
 
 # Input button bitfield
 const BTN_JUMP := 1

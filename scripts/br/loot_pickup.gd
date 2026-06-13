@@ -9,10 +9,12 @@ var kind := BrLoot.KIND_WEAPON
 var weapon := 0
 var rarity := 0
 var fx_enabled := true
+## False on net clients: loot is a visual mirror; only the server grants it.
+var interactive := true
 
 func _ready() -> void:
 	collision_layer = 0
-	collision_mask = 2
+	collision_mask = 2 if interactive else 0
 	var col := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.9

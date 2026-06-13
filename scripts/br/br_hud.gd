@@ -3,7 +3,9 @@ extends CanvasLayer
 ## Mini Royale HUD (spec §12): alive/kill counters, zone timer + banner,
 ## inventory strip, death/placement screen, victory screen. UiKit style.
 
-var mm: BrMatchManager
+## Duck-typed: BrMatchManager offline or NetBrClient online — both expose
+## human/fighters/kills/zone/phase/spectate_next/return_to_menu.
+var mm: Node
 var _alive_label: Label
 var _kills_label: Label
 var _zone_label: Label
@@ -15,7 +17,7 @@ var _victory_panel: PanelContainer
 var _spectate_label: Label
 var _banner_timer := 0.0
 
-func setup(p_mm: BrMatchManager) -> void:
+func setup(p_mm: Node) -> void:
 	mm = p_mm
 
 func _ready() -> void:
@@ -96,7 +98,7 @@ func _refresh_vitals() -> void:
 func _refresh_inventory() -> void:
 	if not mm.human:
 		return
-	var w := mm.human.weapons
+	var w: WeaponManager = mm.human.weapons
 	if not w.has_weapon():
 		_inv_label.text = "UNARMED — find a weapon!"
 		_inv_label.add_theme_color_override("font_color", UiKit.MUTED)
