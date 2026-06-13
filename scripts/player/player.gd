@@ -231,6 +231,8 @@ func _physics_process(delta: float) -> void:
 func _apply_movement(delta: float) -> void:
 	var on_floor := is_on_floor()
 	_coyote = COYOTE_TIME if on_floor else maxf(0.0, _coyote - delta)
+	if not on_floor:
+		_peak_fall_speed = maxf(_peak_fall_speed, -velocity.y)
 
 	if not on_floor:
 		velocity.y -= GRAVITY * delta
@@ -277,6 +279,25 @@ func _apply_movement(delta: float) -> void:
 		_sliding = false
 
 	move_and_slide()
+
+	if is_on_floor():
+		if _was_airborne:
+			_on_landed()
+		_was_airborne = false
+		_peak_fall_speed = 0.0
+	else:
+		_was_airborne = true
+
+func _on_landed() -> void:
+	if not fall_damage_enabled or _peak_fall_speed < FALL_MIN_SPEED:
+		return
+	var t := clampf((_peak_fall_speed - FALL_MIN_SPEED)
+		/ (FALL_MAX_SPEED - FALL_MIN_SPEED), 0.0, 1.0)
+	var dmg := t * FALL_MAX_DAMAGE
+	if intent_crouch:
+		dmg *= 0.5  # braced/slide landing
+	if dmg > 0.0:
+		take_damage(dmg, null)
 
 func _wish_dir() -> Vector3:
 	var f := -global_transform.basis.z
