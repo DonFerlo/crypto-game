@@ -15,7 +15,9 @@ For urban blocks or terrain with height, also read
 `2026-06-13-interior-design-kit.md`. To add a playable mascot follow
 `2026-06-13-character-creation-guide.md` (procedural animation, Head/Leg
 pivots). For sound see `2026-06-13-audio-direction.md` (gen_audio.py, SFX
-bus, spatial rules).
+bus, spatial rules). For visual effects read `2026-06-13-vfx-standards.md`
+(FX one-shots, self-cleaning, cheap bursts); before touching movement/
+weapon/camera feel read `2026-06-13-game-feel-guide.md`.
 
 ## Toolchain (nothing is on PATH)
 
