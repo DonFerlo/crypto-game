@@ -42,6 +42,7 @@ func _environment() -> void:
 	env.fog_light_color = Color(0.18, 0.08, 0.35)
 	env.fog_density = 0.007
 	setup_environment(env, Color(0.65, 0.55, 1.0), 0.8)
+	add_ambience("amb_hum", -15.0)  # city electrical hum
 
 func _ground() -> void:
 	# Wet asphalt: mirror-low roughness so SSR reflects every neon sign

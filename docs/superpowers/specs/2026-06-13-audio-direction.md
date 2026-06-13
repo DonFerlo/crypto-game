@@ -57,17 +57,20 @@ into `audio/` under the same names and the code picks them up unchanged.
    every frame.
 5. Verify audible in a windowed run; confirm the SFX slider mutes it.
 
-## Prioritized backlog (not yet built)
+## Backlog
 
-1. **Per-map ambience loops** — wind (Sky/Icy), lava rumble (Lava), city hum
-   (Neon), crowd/market (Solar). Low-volume bus, one streamed loop per map.
-2. **Shield break / low-health heartbeat** — survival information the HUD
+Done: **per-map ambience loops** (`amb_wind`/`amb_hum`/`amb_rumble`, played
+low via `MapBase.add_ambience` in each map's `_environment`) and **pickup
+sounds** (`pickup.wav`, `powerup.wav` for overdrive, in `Pickup._on_body`).
+
+Not yet built:
+
+1. **Shield break / low-health heartbeat** — survival information the HUD
    alone doesn't convey.
-3. **UI hover + equip/confirm** — the lobby/locker only has `ui_click`.
-4. **Pickup + loot sounds** — health/shield/ammo/overdrive each distinct.
-5. **Footstep surface variants** — metal catwalk vs snow vs stone (swap the
+2. **UI hover + equip/confirm** — the lobby/locker only has `ui_click`.
+3. **Footstep surface variants** — metal catwalk vs snow vs stone (swap the
    step stream by the material under the player).
-6. **Music stingers** — round start build, victory/defeat themes (currently
+4. **Music stingers** — round start build, victory/defeat themes (currently
    single tones). Out of scope until a composer/source exists.
 
 ## Out of scope

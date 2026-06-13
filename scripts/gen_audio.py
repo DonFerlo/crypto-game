@@ -77,6 +77,27 @@ def footstep(length, thud_freq, lp, scuff=0.4):
     return lowpass(out, lp)
 
 
+def ambient(length, base_freq, noise_amt, lp, hum2=0.0):
+    """Seamless-ish looping bed: low hum (+ optional 2nd partial) under
+    band-limited noise, crossfade-wrapped so the loop point doesn't click."""
+    n = int(SR * length)
+    out = []
+    for i in range(n):
+        t = i / SR
+        v = math.sin(2 * math.pi * base_freq * t) * 0.5
+        if hum2:
+            v += math.sin(2 * math.pi * hum2 * t) * 0.25
+        v += (random.random() * 2 - 1) * noise_amt
+        out.append(v)
+    out = lowpass(out, lp)
+    # Crossfade the last `xf` samples with the first `xf` so it tiles cleanly
+    xf = int(SR * 0.25)
+    for i in range(xf):
+        a = i / xf
+        out[n - xf + i] = out[n - xf + i] * (1 - a) + out[i] * a
+    return [s * 0.5 for s in out]
+
+
 write_wav("shot_ar.wav", gunshot(0.16, 160, 38, crack=0.65, lp=0.45))
 write_wav("shot_smg.wav", gunshot(0.10, 220, 55, crack=0.7, lp=0.55))
 write_wav("shot_shotgun.wav", gunshot(0.35, 90, 16, crack=0.55, lp=0.3))
@@ -96,3 +117,11 @@ write_wav("step_a.wav", footstep(0.12, 130, 0.4, scuff=0.45))
 write_wav("step_b.wav", footstep(0.12, 110, 0.35, scuff=0.55))
 write_wav("jump.wav", mix(tone(0.10, 320, 26), footstep(0.08, 150, 0.5, scuff=0.3)))
 write_wav("land.wav", footstep(0.20, 80, 0.3, scuff=0.7))
+# Pickups: rising two-note chime; overdrive gets a bigger triad
+write_wav("pickup.wav", mix(tone(0.10, 784, 22), delayed(tone(0.14, 1175, 16), 0.07)))
+write_wav("powerup.wav", mix(tone(0.12, 523, 14), delayed(tone(0.12, 784, 13), 0.08),
+                             delayed(tone(0.22, 1047, 10), 0.16)))
+# Ambient loop beds (played low under each map; loop_mode set at runtime)
+write_wav("amb_wind.wav", ambient(2.5, 70, 0.5, 0.06))
+write_wav("amb_hum.wav", ambient(2.5, 60, 0.12, 0.04, hum2=90))
+write_wav("amb_rumble.wav", ambient(2.5, 38, 0.3, 0.02))

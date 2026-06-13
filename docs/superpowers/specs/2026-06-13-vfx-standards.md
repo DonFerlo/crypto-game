@@ -67,16 +67,18 @@ landing a shot, kill flash, red damage vignette, kill feed, crosshair bloom.
 When you add a world effect, check whether the player also needs a HUD tell —
 a hit needs both the world `blood_puff`/`damage_number` AND the hitmarker.
 
-## Prioritized backlog (not yet built)
+## Backlog
 
-1. **Death effect** — a burst/dissolve when a player dies (currently just the
-   model tip-over tween). High-value kill confirmation.
-2. **Pickup effects** — distinct collect bursts for health/shield/ammo/
-   overdrive (loot currently relies on the pad glow only).
-3. **Overdrive active aura** — a persistent emissive trail/glow while the
+Done: **death effect** (`FX.death_burst`, fired in `DuelPlayer.die`) and
+**pickup effects** (`FX.pickup_burst`, fired in `Pickup._on_body`, colored per
+type). Verify both via `res://tests/fx_shot.tscn` → `/tmp/dv_fx_*.png`.
+
+Not yet built:
+
+1. **Overdrive active aura** — a persistent emissive trail/glow while the
    damage buff is up, so it reads on opponents.
-4. **Shield-break shatter** — visual when shield hits zero.
-5. **Optional screenshake / hitstop** — deliberately absent today; if added,
+2. **Shield-break shatter** — visual when shield hits zero.
+3. **Optional screenshake / hitstop** — deliberately absent today; if added,
    keep it tiny and settings-gated (motion sensitivity). Document the
    philosophy in the game-feel guide before implementing.
 

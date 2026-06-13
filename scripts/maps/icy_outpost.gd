@@ -54,6 +54,7 @@ func _environment() -> void:
 	env.fog_light_color = Color(0.55, 0.68, 0.85)
 	env.fog_density = 0.002
 	setup_environment(env, Color(0.95, 0.97, 1.0), 1.0, Vector3(-0.5, -0.6, -0.6))
+	add_ambience("amb_wind", -12.0)  # cold gusts
 	add_rain(56.0, 14.0, 250)  # light snow-ish drizzle
 
 func _ground() -> void:

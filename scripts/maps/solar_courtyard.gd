@@ -47,6 +47,7 @@ func _environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 1.1
 	setup_environment(env, Color(1.0, 0.95, 0.85), 1.5, Vector3(-0.6, -0.75, -0.45))
+	add_ambience("amb_wind", -16.0)  # warm open-air breeze
 
 func _ground() -> void:
 	var paving := pbr_mat("pavingstones070", 0.3, Color(0.95, 0.93, 0.88), 0.95)

@@ -568,6 +568,8 @@ func die(killer: DuelPlayer) -> void:
 		tw.tween_property(model, "rotation:x", -PI / 2, 0.3) \
 			.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		tw.tween_property(model, "position:y", 0.25, 0.3)
+	if is_inside_tree() and (not weapons or weapons.fx_enabled):
+		FX.death_burst(get_tree().current_scene, global_position, team_color)
 	died.emit(self, killer)
 
 func respawn(at: Transform3D) -> void:

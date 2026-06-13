@@ -199,6 +199,25 @@ func flicker(label: Label3D) -> void:
 	tw.tween_property(label, "modulate:a", 0.7, 0.04).set_delay(randf_range(0.1, 0.4))
 	tw.tween_property(label, "modulate:a", 1.0, 0.06)
 
+## Looping ambient bed for the map (wind / hum / rumble). Plays low and
+## non-positional on the SFX bus so the map has a constant under-sound. Pass
+## an audio basename from assets — e.g. "amb_wind". Volume in dB (negative).
+func add_ambience(name: String, volume_db := -14.0) -> void:
+	var path := "res://audio/%s.wav" % name
+	if not ResourceLoader.exists(path):
+		return
+	var stream := load(path)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = stream.data.size() / 2  # 16-bit mono frame count
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.bus = &"SFX"
+	p.autoplay = true
+	add_child(p)
+	p.play()
+
 func add_rain(area_size := 56.0, height := 16.0, amount := 700) -> void:
 	var parts := GPUParticles3D.new()
 	parts.amount = amount

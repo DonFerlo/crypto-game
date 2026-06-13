@@ -176,6 +176,86 @@ static func blood_puff(root: Node, at: Vector3, headshot: bool) -> void:
 	parts.emitting = true
 	root.get_tree().create_timer(0.7).timeout.connect(parts.queue_free)
 
+## Death burst: an upward shower of team-colored sparks + a quick light flash
+## and an expanding ground ring. Kill confirmation that reads from range.
+static func death_burst(root: Node, at: Vector3, color: Color) -> void:
+	var parts := CPUParticles3D.new()
+	parts.one_shot = true
+	parts.amount = 22
+	parts.lifetime = 0.6
+	parts.explosiveness = 0.95
+	parts.direction = Vector3.UP
+	parts.spread = 70.0
+	parts.initial_velocity_min = 3.0
+	parts.initial_velocity_max = 7.0
+	parts.gravity = Vector3(0, -10, 0)
+	parts.scale_amount_min = 0.7
+	parts.scale_amount_max = 1.4
+	parts.mesh = _spark_mesh(color)
+	root.add_child(parts)
+	parts.global_position = at + Vector3(0, 0.9, 0)
+	parts.emitting = true
+	root.get_tree().create_timer(1.0).timeout.connect(parts.queue_free)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 4.0
+	light.omni_range = 6.0
+	root.add_child(light)
+	light.global_position = at + Vector3(0, 1.0, 0)
+	var ltw := light.create_tween()
+	ltw.tween_property(light, "light_energy", 0.0, 0.4)
+	ltw.tween_callback(light.queue_free)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.2
+	tm.outer_radius = 0.35
+	ring.mesh = tm
+	ring.material_override = _emissive(Color(color, 0.9), 4.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation.x = PI / 2
+	root.add_child(ring)
+	ring.global_position = at + Vector3(0, 0.1, 0)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 4.0, 0.4)
+	tw.tween_property(ring.material_override, "albedo_color:a", 0.0, 0.4)
+	tw.chain().tween_callback(ring.queue_free)
+
+## Pickup collect: a tight upward sparkle puff + a rising ring in the item's
+## color. Cheap, ~0.4s.
+static func pickup_burst(root: Node, at: Vector3, color: Color) -> void:
+	var parts := CPUParticles3D.new()
+	parts.one_shot = true
+	parts.amount = 14
+	parts.lifetime = 0.5
+	parts.explosiveness = 1.0
+	parts.direction = Vector3.UP
+	parts.spread = 35.0
+	parts.initial_velocity_min = 2.0
+	parts.initial_velocity_max = 4.0
+	parts.gravity = Vector3(0, -3, 0)
+	parts.mesh = _spark_mesh(color)
+	root.add_child(parts)
+	parts.global_position = at + Vector3(0, 0.6, 0)
+	parts.emitting = true
+	root.get_tree().create_timer(0.7).timeout.connect(parts.queue_free)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.25
+	tm.outer_radius = 0.38
+	ring.mesh = tm
+	ring.material_override = _emissive(Color(color, 0.85), 3.5)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation.x = PI / 2
+	root.add_child(ring)
+	ring.global_position = at + Vector3(0, 0.3, 0)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "global_position:y", at.y + 1.3, 0.45)
+	tw.tween_property(ring, "scale", Vector3.ONE * 1.8, 0.45)
+	tw.tween_property(ring.material_override, "albedo_color:a", 0.0, 0.45)
+	tw.chain().tween_callback(ring.queue_free)
+
 static func _spark_mesh(color: Color) -> Mesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.04, 0.04, 0.04)

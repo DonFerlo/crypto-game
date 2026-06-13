@@ -136,8 +136,10 @@ func _on_body(body: Node3D) -> void:
 	_respawn_left = RESPAWN[type]
 	_item.visible = false
 	_light.light_energy = 0.25
+	FX.pickup_burst(get_tree().current_scene, global_position, COLORS[type])
 	if not p.is_bot:
-		FX.play_2d(self, "res://audio/ui_click.wav")
+		var snd := "powerup" if type == Type.OVERDRIVE else "pickup"
+		FX.play_2d(self, "res://audio/%s.wav" % snd)
 	taken.emit(p, type)
 
 func _applies(p: DuelPlayer) -> bool:
