@@ -44,6 +44,24 @@ func loot_cluster(center: Vector3, count: int, radius: float,
 		var r := rng.randf_range(radius * 0.15, radius)
 		add_loot_spawn(center + Vector3(cos(ang) * r, 0.5, sin(ang) * r))
 
+## Web perf (spec §9): small detail meshes stop rendering past `range_end`;
+## fog hides the cutoff. Big structures (towers, shelf, banks) stay visible.
+## Call after all districts are built, before bake_navmesh.
+func apply_distance_culling(range_end := 260.0, big_size := 12.0) -> void:
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for child in n.get_children():
+			stack.push_back(child)
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			var aabb := mi.get_aabb()
+			if aabb.size.length() < big_size:
+				mi.visibility_range_end = range_end
+				mi.visibility_range_end_margin = 25.0
+				mi.visibility_range_fade_mode = \
+					GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
 ## Bake a navmesh from every static collider in the map. Call LAST in _ready
 ## so all geometry exists. Synchronous: maps build once at load.
 func bake_navmesh() -> void:
@@ -233,3 +251,101 @@ func district_solar_flats(c: Vector3, s: float, rng: RandomNumberGenerator) -> v
 		crate_prop(c + Vector3(rng.randf_range(-s, s * 0.4), 0,
 			rng.randf_range(-s * 0.4, s)), 1.5, rng.randf() * TAU)
 	loot_cluster(c, 8, s * 0.8, rng)
+
+## Floating platforms stepping down toward a void inlet; fall risk = reward
+## (Sky Platform's language). The void under the platforms is lethal via the
+## map's kill_y — author this district at the map edge over water.
+func district_sky_docks(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var deck := pbr_mat("metalplates006", 0.4, Color(0.75, 0.8, 0.9), 0.5, 0.7)
+	var frame := mat(Color(0.14, 0.16, 0.2), 0.55, 0.6)
+	var heights := [10.0, 7.5, 5.0, 7.5, 10.0]
+	for i in 5:
+		var ang := -PI * 0.5 + i * PI * 0.25
+		var p := c + Vector3(cos(ang) * s * 0.8, 0, sin(ang) * s * 0.8)
+		var h: float = heights[i]
+		var size := rng.randf_range(7.0, 10.0)
+		solid_box(Vector3(size, 0.8, size), p + Vector3(0, h, 0), deck)
+		deco_box(Vector3(size + 0.3, 0.25, size + 0.3),
+			p + Vector3(0, h + 0.5, 0), frame)
+		railing(size - 0.5, p + Vector3(0, h + 0.4, -size * 0.5 + 0.3), 0.0,
+			frame, Color(0.2, 0.85, 1.0))
+		# Connector bridge to the next platform
+		if i < 4:
+			var next_ang := -PI * 0.5 + (i + 1) * PI * 0.25
+			var np := c + Vector3(cos(next_ang) * s * 0.8, 0, sin(next_ang) * s * 0.8)
+			var mid := (p + np) * 0.5
+			var nh: float = heights[i + 1]
+			var bh := (h + nh) * 0.5 + 0.4
+			var dir := np - p
+			var bridge := solid_box(Vector3(2.2, 0.3, dir.length() * 0.6),
+				Vector3.ZERO, frame, atan2(-dir.x, -dir.z))
+			bridge.position = mid + Vector3(0, bh, 0)
+			bridge.rotation.x = atan2(nh - h, dir.length() * 0.6)
+		loot_cluster(p + Vector3(0, h + 0.5, 0), 3, size * 0.3, rng)
+	# Central hub platform, highest, best loot
+	solid_box(Vector3(9, 0.8, 9), c + Vector3(0, 12.0, 0), deck)
+	antenna_prop(c + Vector3(0, 12.4, 0), 8.0, Color(0.2, 0.85, 1.0))
+	loot_cluster(c + Vector3(0, 12.5, 0), 4, 3.0, rng)
+	# Access: one long ramp from the inland side
+	var ramp := solid_box(Vector3(3.5, 0.4, 34.0), Vector3.ZERO, frame, 0.0)
+	ramp.position = c + Vector3(0, 5.0, s * 0.8 + 15.0)
+	ramp.rotation.x = atan2(10.0, 32.0)
+
+## Canyon scar cut below grade with lava channels (hazard, not instant death)
+## and chokepoint bridges (Lava Pit's language). `hazard` ticks 8 dps.
+func district_lava_fissure(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var basalt := bumpy_mat(Color(0.28, 0.23, 0.22), 0.95, 0.0, 1.0)
+	var strata := mat(Color(0.42, 0.3, 0.24), 0.85)
+	var lava := glow(Color(1.0, 0.35, 0.08), 2.2)
+	var depth := 8.0
+	# Canyon walls: two long banks leaving a fissure floor between them.
+	# Strata bands + glowing cracks break up the big faces (premium rule).
+	for side in [-1.0, 1.0]:
+		solid_box(Vector3(s * 2.4, depth, s * 0.55),
+			c + Vector3(0, depth * 0.5, side * s * 0.75), basalt)
+		for band_y in [depth * 0.3, depth * 0.62]:
+			deco_box(Vector3(s * 2.4 + 0.15, 0.5, s * 0.55 + 0.15),
+				c + Vector3(0, band_y, side * s * 0.75), strata)
+		deco_box(Vector3(s * 2.4 + 0.1, 0.1, s * 0.55 + 0.1),
+			c + Vector3(0, 0.45, side * s * 0.75), lava)
+		for lx in [-s * 0.7, 0.0, s * 0.7]:
+			wall_light(c + Vector3(lx, 2.2, side * s * 0.46), 0.0,
+				Color(1.0, 0.45, 0.1), 1.8, 12.0)
+	# Fissure floor at grade between the two raised banks, with lava strips
+	solid_box(Vector3(s * 2.4, 0.6, s * 0.95), c + Vector3(0, -0.3, 0), basalt)
+	for i in 3:
+		var x := -s * 0.8 + i * s * 0.8
+		deco_box(Vector3(s * 0.5, 0.08, 2.2), c + Vector3(x, 0.35, 0), lava)
+		hazard_floor(Vector3(s * 0.5, 1.2, 2.2), c + Vector3(x, 0.9, 0), 8.0)
+	# Chokepoint bridges over the scar at canyon-top height
+	for x in [-s * 0.55, s * 0.55]:
+		solid_box(Vector3(3.0, 0.5, s * 1.6), c + Vector3(x, depth + 0.25, 0), basalt)
+		railing(3.0, c + Vector3(x, depth + 0.5, -s * 0.78), 0.0, basalt)
+	# Stairs up the west bank to bridge height (18 × 0.45 = 8.1m)
+	stairway(c + Vector3(-s * 0.55, 0.1, s * 1.6), 0.0, 18, 0.45, 0.9, 2.6,
+		basalt, basalt)
+	add_embers(s * 1.6, Color(1.0, 0.5, 0.12))
+	loot_cluster(c, 8, s * 0.6, rng)
+	for x in [-s * 0.55, s * 0.55]:
+		add_loot_spawn(c + Vector3(x, depth + 0.8, 0))  # bridge loot
+
+## Invisible Area3D that ticks `dps` damage while a fighter stands in it.
+func hazard_floor(size: Vector3, pos: Vector3, dps: float) -> void:
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	area.add_child(col)
+	add_child(area)
+	area.position = pos
+	var t := Timer.new()
+	t.wait_time = 0.5
+	t.autostart = true
+	area.add_child(t)
+	t.timeout.connect(func() -> void:
+		for body in area.get_overlapping_bodies():
+			if body is DuelPlayer and (body as DuelPlayer).alive:
+				(body as DuelPlayer).take_damage(dps * 0.5, null))

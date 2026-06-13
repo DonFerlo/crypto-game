@@ -6,7 +6,8 @@ var fps_accum := 0.0
 var fps_frames := 0
 
 func _ready() -> void:
-	var map := NeonBasin.new()
+	var full := OS.get_environment("DUELVERSE_BR") == "full"
+	var map: BrMapKit = DuelverseIsland.new() if full else NeonBasin.new()
 	add_child(map)
 	var p := DuelPlayer.new()
 	p.arena = map

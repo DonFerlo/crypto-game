@@ -34,11 +34,12 @@ func _ready() -> void:
 	var pb: Dictionary = Net.pending_br
 	my_slot = pb.slot
 	total = pb.total
-	map = NeonBasin.new()
+	var config := BrConfig.by_variant("full" if total > 8 else "mini")
+	map = config.make_map()
 	add_child(map)
 	zone = BrZone.new()
 	zone.visual = true
-	zone.config = BrConfig.mini()
+	zone.config = config
 	zone.radius = 999.0
 	add_child(zone)
 	zone.set_physics_process(false)  # pure mirror of snapshot state
@@ -94,8 +95,8 @@ func _spawn_fighters(names: Array) -> void:
 		f.weapons.damage_enabled = false  # cosmetic; server is truth
 		kills[f] = 0
 		var ang := TAU * slot / total
-		f.start_drop(Vector3(cos(ang) * 30.0, BrConfig.mini().drop_height,
-			sin(ang) * 30.0))
+		var ring := (400.0 if total > 8 else 200.0) * 0.15
+		f.start_drop(Vector3(cos(ang) * ring, 150.0, sin(ang) * ring))
 		if is_me:
 			human = f
 		else:

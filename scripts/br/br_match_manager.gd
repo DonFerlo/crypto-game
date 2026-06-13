@@ -10,6 +10,8 @@ const BOT_NAMES := ["KEK_SNIPER", "MOON_BOI", "RUG_PULL", "DEGEN_DAN",
 	"FOMO_FRED", "PUMP_CHAD", "DIAMOND_DEB"]
 
 var headless_bots_only := false
+## "mini" (Neon Basin, 8p) or "full" (Duelverse Island, 16p).
+var variant := "mini"
 var config: BrConfig
 var map: BrMapKit
 var zone: BrZone
@@ -25,8 +27,10 @@ var _drop_cap := 25.0
 var _spectate_i := 0
 
 func _ready() -> void:
-	config = BrConfig.mini()
-	map = NeonBasin.new()
+	if GameState.get("br_variant") is String and GameState.br_variant != "":
+		variant = GameState.br_variant
+	config = BrConfig.by_variant(variant)
+	map = config.make_map()
 	add_child(map)
 	zone = BrZone.new()
 	zone.visual = not headless_bots_only
@@ -57,9 +61,7 @@ func _spawn_loot() -> void:
 
 func _spawn_fighters() -> void:
 	var n := config.max_players
-	var drop_targets := [Vector3.ZERO, Vector3(-60, 0, -55), Vector3(55, 0, -60),
-		Vector3(0, 0, 60), Vector3(-30, 0, 30), Vector3(30, 0, -20),
-		Vector3(-50, 0, 10), Vector3(20, 0, 45)]
+	var drop_targets := _drop_targets()
 	for slot in n:
 		var f := DuelPlayer.new()
 		var is_human := slot == 0 and not headless_bots_only
@@ -83,7 +85,8 @@ func _spawn_fighters() -> void:
 		f.died.connect(_on_death)
 		# Spawn disc: ring over the map center
 		var ang := TAU * slot / n
-		f.start_drop(Vector3(cos(ang) * 30.0, config.drop_height, sin(ang) * 30.0))
+		var ring := config.map_size * 0.15
+		f.start_drop(Vector3(cos(ang) * ring, config.drop_height, sin(ang) * ring))
 		if is_human:
 			human = f
 		else:
@@ -98,6 +101,16 @@ func _spawn_fighters() -> void:
 			if c is BrBotBrain:
 				(c as BrBotBrain).all_fighters = fighters
 	alive_count = fighters.size()
+
+## POI centers scaled to the variant's map: bots spread across districts.
+func _drop_targets() -> Array:
+	if variant == "full":
+		return [Vector3.ZERO, Vector3(-55, 0, -130), Vector3(130, 0, -120),
+			Vector3(-130, 0, -20), Vector3(110, 0, 90), Vector3(-30, 0, 140),
+			Vector3(60, 0, 0), Vector3(-60, 0, 60)]
+	return [Vector3.ZERO, Vector3(-60, 0, -55), Vector3(55, 0, -60),
+		Vector3(0, 0, 60), Vector3(-30, 0, 30), Vector3(30, 0, -20),
+		Vector3(-50, 0, 10), Vector3(20, 0, 45)]
 
 func _physics_process(delta: float) -> void:
 	if phase == 2:

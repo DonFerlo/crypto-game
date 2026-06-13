@@ -17,6 +17,8 @@ func _ready() -> void:
 	Engine.time_scale = 4.0
 	mm = BrMatchManager.new()
 	mm.headless_bots_only = true
+	mm.variant = "full" if OS.get_environment("DUELVERSE_BR") == "full" else "mini"
+	GameState.br_variant = mm.variant
 	add_child(mm)
 	mm.match_over.connect(func(w: DuelPlayer) -> void:
 		winner = w
@@ -62,8 +64,11 @@ func _finish(ok: bool) -> void:
 		if alive != 1 or winner == null:
 			print("[br-sim] expected exactly 1 alive winner, got %d" % alive)
 			fails += 1
-		if match_seconds > 285.0:  # table total 225s + 60s margin
-			print("[br-sim] match exceeded timetable + margin")
+		var table_total := 0.0
+		for ph: Array in mm.config.zone_table:
+			table_total += float(ph[0]) + float(ph[1])
+		if match_seconds > table_total + 60.0:
+			print("[br-sim] match exceeded timetable (%.0fs) + margin" % table_total)
 			fails += 1
 		if mm.placements.size() != mm.fighters.size():
 			print("[br-sim] placements incomplete: %d/%d"

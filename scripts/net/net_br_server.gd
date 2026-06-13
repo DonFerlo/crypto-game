@@ -33,17 +33,17 @@ func setup(p_peer_ids: Array, p_names: Array, p_loot_seed: int) -> void:
 	peer_ids = p_peer_ids
 	player_names = p_names
 	loot_seed = p_loot_seed
-	config = BrConfig.mini()
+	var override := OS.get_environment("DUELVERSE_BR_PLAYERS")
+	var n := clampi(override.to_int(), 2, 16) if override.is_valid_int() else 8
+	config = BrConfig.by_variant("full" if n > 8 else "mini")
+	config.max_players = n
 	if OS.get_environment("DUELVERSE_BR_FAST") == "1":
 		config.zone_table = [[4.0, 6.0, 40.0, 6.0], [3.0, 5.0, 12.0, 14.0],
 			[3.0, 5.0, 0.0, 30.0]]
 		_drop_left = 12.0
-	var override := OS.get_environment("DUELVERSE_BR_PLAYERS")
-	if override.is_valid_int():
-		config.max_players = clampi(override.to_int(), 2, 8)
 
 func _ready() -> void:
-	map = NeonBasin.new()
+	map = config.make_map()
 	add_child(map)
 	zone = BrZone.new()
 	zone.visual = false
@@ -86,7 +86,10 @@ func _spawn_fighters() -> void:
 	var n: int = config.max_players
 	var drop_targets := [Vector3.ZERO, Vector3(-60, 0, -55), Vector3(55, 0, -60),
 		Vector3(0, 0, 60), Vector3(-30, 0, 30), Vector3(30, 0, -20),
-		Vector3(-50, 0, 10), Vector3(20, 0, 45)]
+		Vector3(-50, 0, 10), Vector3(20, 0, 45)] if config.max_players <= 8 \
+		else [Vector3.ZERO, Vector3(-55, 0, -130), Vector3(130, 0, -120),
+		Vector3(-130, 0, -20), Vector3(110, 0, 90), Vector3(-30, 0, 140),
+		Vector3(60, 0, 0), Vector3(-60, 0, 60)]
 	for slot in n:
 		var f := DuelPlayer.new()
 		f.name = "Fighter%d" % slot
@@ -110,7 +113,8 @@ func _spawn_fighters() -> void:
 			func(dmg: float, _killed: bool, headshot: bool) -> void:
 				_event(NetMsg.Evt.HIT, [slot, dmg, headshot]))
 		var ang := TAU * slot / n
-		f.start_drop(Vector3(cos(ang) * 30.0, config.drop_height, sin(ang) * 30.0))
+		var ring := config.map_size * 0.15
+		f.start_drop(Vector3(cos(ang) * ring, config.drop_height, sin(ang) * ring))
 		if slot >= peer_ids.size():
 			var brain := BrBotBrain.new()
 			brain.setup(f, zone, fighters, GameState.bot_difficulty,
