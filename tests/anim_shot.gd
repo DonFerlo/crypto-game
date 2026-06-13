@@ -58,12 +58,16 @@ func _process(delta: float) -> void:
 		3:
 			bot.intent_move = Vector2.ZERO
 			bot.take_damage(5.0, null)    # flinch squash pulse
+		4:
+			if bot.overdrive_left <= 0.0:
+				bot.start_overdrive(5.0)  # magenta aura
 	_frame_bot(bot.look_pitch)
 	settle += 1
-	if settle < 8:  # let the lerps + physics catch up before the shot
+	var need := 30 if step == 4 else 8  # aura particles need time to fill in
+	if settle < need:  # let the lerps + physics catch up before the shot
 		return
 	settle = 0
-	const NAMES := ["look_up", "look_down", "walk", "flinch"]
+	const NAMES := ["look_up", "look_down", "walk", "flinch", "overdrive"]
 	if step < NAMES.size():
 		_shoot(NAMES[step])
 	step += 1

@@ -261,6 +261,7 @@ func _physics_process(delta: float) -> void:
 		overdrive_left -= delta
 		if overdrive_left <= 0.0:
 			damage_mult = 1.0
+			_set_overdrive_aura(false)
 	_update_consume(delta)
 	_apply_movement(delta)
 	_animate(delta)
@@ -570,6 +571,7 @@ func die(killer: DuelPlayer) -> void:
 		tw.tween_property(model, "position:y", 0.25, 0.3)
 	if is_inside_tree() and (not weapons or weapons.fx_enabled):
 		FX.death_burst(get_tree().current_scene, global_position, team_color)
+	_set_overdrive_aura(false)
 	died.emit(self, killer)
 
 func respawn(at: Transform3D) -> void:
@@ -590,9 +592,63 @@ func respawn(at: Transform3D) -> void:
 		viewmodel.reset()
 	vitals_changed.emit()
 
+const OVERDRIVE_COLOR := Color(1.0, 0.2, 0.75)
+var _overdrive_aura: Node3D
+
 func start_overdrive(duration: float) -> void:
 	damage_mult = 1.5
 	overdrive_left = duration
+	_set_overdrive_aura(true)
+
+## Persistent rising-spark column + pulsing light while overdrive is up, so
+## the buff reads on opponents. Freed when overdrive expires / on respawn.
+func _set_overdrive_aura(on: bool) -> void:
+	if on:
+		if _overdrive_aura or (weapons and not weapons.fx_enabled):
+			return
+		_overdrive_aura = Node3D.new()
+		add_child(_overdrive_aura)
+		var parts := GPUParticles3D.new()
+		parts.amount = 26
+		parts.lifetime = 1.1
+		parts.preprocess = 0.5
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(0.45, 0.1, 0.45)
+		pm.direction = Vector3(0, 1, 0)
+		pm.spread = 12.0
+		pm.initial_velocity_min = 1.2
+		pm.initial_velocity_max = 2.4
+		pm.gravity = Vector3(0, 0.6, 0)
+		pm.scale_min = 0.4
+		pm.scale_max = 1.0
+		parts.process_material = pm
+		var spark := BoxMesh.new()
+		spark.size = Vector3(0.05, 0.05, 0.05)
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = OVERDRIVE_COLOR
+		sm.emission_enabled = true
+		sm.emission = OVERDRIVE_COLOR
+		sm.emission_energy_multiplier = 4.0
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		spark.material = sm
+		parts.draw_pass_1 = spark
+		_overdrive_aura.add_child(parts)
+		parts.position = Vector3(0, 0.1, 0)
+		var light := OmniLight3D.new()
+		light.light_color = OVERDRIVE_COLOR
+		light.light_energy = 1.6
+		light.omni_range = 4.0
+		_overdrive_aura.add_child(light)
+		light.position = Vector3(0, 1.0, 0)
+		var tw := light.create_tween().set_loops()
+		tw.tween_property(light, "light_energy", 0.7, 0.5) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(light, "light_energy", 1.6, 0.5) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	elif _overdrive_aura:
+		_overdrive_aura.queue_free()
+		_overdrive_aura = null
 
 func use_shield_potion() -> void:
 	if shield_potions <= 0 or shield >= max_shield - 0.5 or _consuming != "":
