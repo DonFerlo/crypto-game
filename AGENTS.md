@@ -11,7 +11,11 @@ weapons, props, or generated art, read
 For urban blocks or terrain with height, also read
 `docs/superpowers/specs/2026-06-13-cities-and-relief-guide.md`
 (ReliefTerrain heightfields, district grammar, pads; live demo in
-`tests/relief_demo.gd`).
+`tests/relief_demo.gd`). For enterable building interiors read
+`2026-06-13-interior-design-kit.md`. To add a playable mascot follow
+`2026-06-13-character-creation-guide.md` (procedural animation, Head/Leg
+pivots). For sound see `2026-06-13-audio-direction.md` (gen_audio.py, SFX
+bus, spatial rules).
 
 ## Toolchain (nothing is on PATH)
 
