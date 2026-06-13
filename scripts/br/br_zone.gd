@@ -84,6 +84,13 @@ func dps() -> float:
 func is_outside(p: Vector3) -> bool:
 	return Vector2(p.x - center.x, p.z - center.z).length() > radius
 
+## True if `p` will be outside once the current/announced shrink completes —
+## the early-rotation signal bots (and the HUD) use.
+func is_outside_next(p: Vector3) -> bool:
+	if finished:
+		return false
+	return Vector2(p.x - next_center.x, p.z - next_center.z).length() > next_radius
+
 func _tick_damage(delta: float) -> void:
 	_damage_accum += delta
 	if _damage_accum < 1.0:
