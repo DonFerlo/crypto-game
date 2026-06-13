@@ -7,3 +7,9 @@ solana/node_modules/
 solana/.anchor/
 solana/test-ledger/
 .superpowers/
+
+# Godot-extracted GLB texture sidecars (regenerated on import; keep only .glb + .glb.import)
+assets/models/buildings/*.jpg
+assets/models/buildings/*.jpg.import
+assets/models/buildings/*.png
+assets/models/buildings/*.png.import

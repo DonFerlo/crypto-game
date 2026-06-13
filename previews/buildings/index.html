@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duelverse — Building Models</title>
+<script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+<style>
+  :root { --bg:#0d1416; --panel:#13201f; --accent:#19f0a0; --sol:#14f195; --text:#cfe8e0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:14px 20px; border-bottom:1px solid #1d3330; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:.3px; }
+  header .sub { font-size:12px; color:#6f9389; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { background:var(--panel); color:var(--text); border:1px solid #244440; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; transition:.15s; }
+  .tabs button:hover { border-color:var(--accent); }
+  .tabs button.active { background:var(--sol); color:#04110c; border-color:var(--sol); font-weight:600; }
+  main { flex:1; position:relative; }
+  model-viewer { width:100%; height:100%; background:radial-gradient(circle at 50% 30%, #1a2b29 0%, #0a1011 70%); --poster-color:transparent; }
+  .meta { position:absolute; left:18px; bottom:16px; max-width:46ch; background:rgba(8,16,15,.78); border:1px solid #244440; border-radius:10px; padding:12px 14px; font-size:12.5px; line-height:1.5; backdrop-filter:blur(4px); }
+  .meta b { color:var(--accent); }
+  .controls { position:absolute; right:18px; top:16px; display:flex; gap:8px; align-items:center; background:rgba(8,16,15,.7); padding:8px 10px; border-radius:10px; border:1px solid #244440; font-size:12px; }
+  .controls label { cursor:pointer; user-select:none; }
+  .hint { position:absolute; right:18px; bottom:16px; font-size:11.5px; color:#5f8077; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Duelverse · Building Models</h1>
+    <div class="sub">drag to orbit · scroll to zoom · right-drag to pan</div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main>
+  <model-viewer id="mv" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="14deg"
+    shadow-intensity="1.1" shadow-softness="0.85" exposure="1.0" tone-mapping="aces"
+    interaction-prompt="none" min-field-of-view="8deg">
+  </model-viewer>
+  <div class="controls">
+    <label><input type="checkbox" id="spin" checked> auto-spin</label>
+    <label><input type="checkbox" id="wire"> dim bg</label>
+  </div>
+  <div class="meta" id="meta"></div>
+</main>
+<script>
+  const MODELS = [
+    { id:"hospital",    name:"Abandoned Hospital", src:"/assets/models/buildings/hospital.glb",
+      desc:"2-storey clinic. Reception, waiting & exam rooms with gurneys, upstairs ward via interior stair. Entrance canopy, red cross, rooftop HVAC. Some panes missing.", orbit:"35deg 68deg 42m" },
+    { id:"skyscraper",  name:"Skyscraper", src:"/assets/models/buildings/skyscraper.glb",
+      desc:"~60m glass curtain-wall tower. Walk-in double-height lobby (reception, lounges, elevator core, logo wall). Setback crown, helipad, antenna beacon.", orbit:"30deg 72deg 120m" },
+    { id:"yacht",       name:"Luxury Yacht", src:"/assets/models/buildings/yacht.glb",
+      desc:"Lofted displacement hull, boot stripe, portholes. Salon + lower helm, flybridge helm & radar arch, foredeck sun pad, aft cockpit, boardable swim platform.", orbit:"40deg 70deg 38m" },
+    { id:"gas_station", name:"Gas Station", src:"/assets/models/buildings/gas_station.glb",
+      desc:"Fuel canopy (red fascia, down-lights) over two pump islands + four pumps. Mini-mart with glazed storefront, stocked aisles, cooler, counter. Roadside pylon sign.", orbit:"35deg 68deg 40m" },
+    { id:"villa",       name:"Beach Villa", src:"/assets/models/buildings/villa.glb",
+      desc:"Modern 2-storey. Open living/kitchen/dining opening to a timber deck, upstairs bedroom, cantilevered glass-rail balcony. Wood-clad + white stucco + stone base.", orbit:"32deg 70deg 32m" },
+  ];
+  const mv = document.getElementById("mv"), tabs = document.getElementById("tabs"), meta = document.getElementById("meta");
+  function load(m, btn){
+    mv.src = m.src;
+    mv.setAttribute("camera-orbit", m.orbit);
+    mv.setAttribute("max-camera-orbit", "auto 180deg auto");
+    meta.innerHTML = "<b>"+m.name+"</b><br>"+m.desc;
+    [...tabs.children].forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+  }
+  MODELS.forEach((m,i)=>{ const b=document.createElement("button"); b.textContent=m.name; b.onclick=()=>load(m,b); tabs.appendChild(b); if(i===0) load(m,b); });
+  document.getElementById("spin").onchange = e => e.target.checked ? mv.setAttribute("auto-rotate","") : mv.removeAttribute("auto-rotate");
+  document.getElementById("wire").onchange = e => mv.style.background = e.target.checked ? "#05090a" : "radial-gradient(circle at 50% 30%, #1a2b29 0%, #0a1011 70%)";
+</script>
+</body>
+</html>
