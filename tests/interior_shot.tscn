@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://dv_int_shot00"]
+
+[ext_resource type="Script" path="res://tests/interior_shot.gd" id="1"]
+
+[node name="InteriorShot" type="Node3D"]
+script = ExtResource("1")

@@ -91,6 +91,32 @@ Sky Docks, Lava Fissure). For new urban work, follow their anatomy:
 tower heights 10–20m on a 200m map. The player is ~1.8m: stand a capsule
 next to anything you build and sanity-check.
 
+## Interiors (enterable buildings)
+
+Full spec: `2026-06-13-interior-design-kit.md`. A shell with loot in it is
+not an interior. Every enterable room gets `interior_pass(center, size, yaw,
+style)` (styles: `shop`, `industrial`, `outpost`) or hand placement from the
+same vocabulary: `counter_prop` (1.05m crouch cover), `shelf_unit`
+(sightline breaker, loot stage; shots clear the top), `interior_light`
+(emissive fixture + OmniLight), `table_set`, `locker_bank` (full height —
+wall dressing only), `pallet_stack`.
+
+Combat rules, non-negotiable:
+
+- **≥2 entries per room** (door + back door or vaultable window). One-door
+  rooms are camp boxes.
+- Mid-room cover ≤1.1m so it's crouch cover, not a free full hide; full
+  height only against walls, never beside a doorway.
+- A clear entry lane: nothing within 1.2m of the doorway line.
+- Lit entrances + lit loot zone (entering players must silhouette); no
+  pitch-black corners.
+- Floor material distinct from the street so being "inside" reads on the
+  minimap of your feet.
+- Loot/pickups sit on counters/shelves, not floating mid-air.
+
+Verify with `tests/interior_shot.tscn` → `/tmp/dv_int_*.png` and look:
+furnished, lit, lanes clear, bots still path through (BR loop / sim tests).
+
 ## Performance (web budget)
 
 - Triplanar PBR materials everywhere on terrain/facades — no UV authoring,

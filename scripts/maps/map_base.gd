@@ -574,6 +574,150 @@ func vent_prop(pos: Vector3, yaw: float, w := 1.2, h := 0.9) -> void:
 			pos + Vector3(0, -h * 0.5 + (i + 0.8) * h / 5.0, -0.06).rotated(Vector3.UP, yaw),
 			slat, yaw)
 
+## Invisible collision box: movement blocker for furniture whose visuals are
+## layered deco pieces (shelves, tables) rather than one solid primitive.
+func collider_box(size: Vector3, pos: Vector3, yaw := 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+	body.position = pos
+	body.rotation.y = yaw
+
+# ---------------------------------------------------------------------------
+# Interior kit (per docs/superpowers/specs/2026-06-13-interior-design-kit.md):
+# furniture vocabulary + one-call room dressing for enterable buildings.
+# Furniture collision is intentionally low (<=1.05m) so shots pass over it;
+# only wall-hugging lockers go full height.
+# ---------------------------------------------------------------------------
+
+## Service counter: body + overhanging worn top + kick plate. Crouch cover.
+func counter_prop(pos: Vector3, yaw: float, length := 2.4) -> void:
+	var body := pbr_mat("planks021", 0.55, Color(0.5, 0.42, 0.34), 0.9)
+	var top := mat(Color(0.16, 0.17, 0.19), 0.35, 0.3)
+	solid_box(Vector3(length, 1.0, 0.7), pos + Vector3(0, 0.5, 0), body, yaw)
+	deco_box(Vector3(length + 0.16, 0.06, 0.88), pos + Vector3(0, 1.03, 0), top, yaw)
+	deco_box(Vector3(length, 0.14, 0.76), pos + Vector3(0, 0.07, 0), top, yaw)
+
+## Open double-sided shelving: posts + three boards. Breaks sightlines while
+## showing feet/heads; collision stops walking but shots clear the top.
+func shelf_unit(pos: Vector3, yaw: float, length := 3.0) -> void:
+	var board := pbr_mat("planks021", 0.55, Color(0.58, 0.5, 0.4), 0.9)
+	var post := mat(Color(0.13, 0.14, 0.16), 0.5, 0.5)
+	collider_box(Vector3(length, 1.05, 0.5), pos + Vector3(0, 0.525, 0), yaw)
+	for along in [-length * 0.5 + 0.05, 0.0, length * 0.5 - 0.05]:
+		deco_box(Vector3(0.08, 1.8, 0.45),
+			pos + Vector3(along, 0.9, 0).rotated(Vector3.UP, yaw), post, yaw)
+	for y in [0.35, 0.95, 1.55]:
+		deco_box(Vector3(length, 0.05, 0.5), pos + Vector3(0, y, 0), board, yaw)
+
+## Ceiling light: emissive fixture + real OmniLight. Hang one over every
+## entrance and one over the loot zone so entering players silhouette.
+func interior_light(pos: Vector3, color := Color(1.0, 0.92, 0.78),
+		energy := 1.3, light_range := 7.0) -> void:
+	deco_box(Vector3(1.2, 0.07, 0.2), pos, glow(color, 2.2))
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = light_range
+	add_child(l)
+	l.position = pos + Vector3(0, -0.5, 0)
+
+## Break-room table with two stools (deco stools, low table collision).
+func table_set(pos: Vector3, yaw: float) -> void:
+	var wood := pbr_mat("planks021", 0.55, Color(0.55, 0.46, 0.36), 0.9)
+	var leg := mat(Color(0.14, 0.15, 0.17), 0.5, 0.5)
+	collider_box(Vector3(1.3, 0.78, 0.9), pos + Vector3(0, 0.39, 0), yaw)
+	deco_box(Vector3(1.3, 0.06, 0.9), pos + Vector3(0, 0.78, 0), wood, yaw)
+	for corner in [Vector3(-0.55, 0.36, -0.35), Vector3(0.55, 0.36, -0.35),
+			Vector3(-0.55, 0.36, 0.35), Vector3(0.55, 0.36, 0.35)]:
+		deco_box(Vector3(0.07, 0.72, 0.07),
+			pos + corner.rotated(Vector3.UP, yaw), leg, yaw)
+	for side in [-1.0, 1.0]:
+		var stool := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.2
+		cm.bottom_radius = 0.17
+		cm.height = 0.5
+		stool.mesh = cm
+		stool.material_override = leg
+		add_child(stool)
+		stool.position = pos + Vector3(side * 0.95, 0.25, 0).rotated(Vector3.UP, yaw)
+
+## Full-height locker row — wall dressing only, never mid-room (it would be
+## an unfair full hide next to a lane).
+func locker_bank(pos: Vector3, yaw: float, count := 4) -> void:
+	var shell := mat(Color(0.25, 0.32, 0.36), 0.45, 0.6)
+	var shell_b := mat(Color(0.2, 0.26, 0.3), 0.45, 0.6)
+	var handle := mat(Color(0.7, 0.72, 0.75), 0.3, 0.8)
+	var width := count * 0.57
+	collider_box(Vector3(width, 2.0, 0.5), pos + Vector3(0, 1.0, 0), yaw)
+	for i in count:
+		var along := -width * 0.5 + (i + 0.5) * 0.57
+		deco_box(Vector3(0.53, 2.0, 0.5),
+			pos + Vector3(along, 1.0, 0).rotated(Vector3.UP, yaw),
+			shell if i % 2 == 0 else shell_b, yaw)
+		deco_box(Vector3(0.05, 0.22, 0.04),
+			pos + Vector3(along + 0.18, 1.25, -0.26).rotated(Vector3.UP, yaw), handle, yaw)
+
+## Stacked shipping pallets: low warehouse cover.
+func pallet_stack(pos: Vector3, yaw: float, layers := 3) -> void:
+	var wood := pbr_mat("planks021", 0.6, Color(0.62, 0.52, 0.4), 0.9)
+	collider_box(Vector3(1.25, layers * 0.16, 1.05),
+		pos + Vector3(0, layers * 0.08, 0), yaw)
+	for i in layers:
+		deco_box(Vector3(1.25, 0.13, 1.05),
+			pos + Vector3(0, 0.08 + i * 0.16, 0)
+				.rotated(Vector3.UP, yaw + (0.0 if i % 2 == 0 else 0.06)), wood, yaw)
+
+## Dresses a rectangular shell interior in one call. `center` is the floor
+## center, `size` the inner (w, ceiling_h, d), doorway faces local +Z.
+## Guarantees: clear entry lane, a crouch counter, a shelf sightline breaker,
+## lit door + center. Styles: "shop", "industrial", "outpost".
+func interior_pass(center: Vector3, size: Vector3, yaw := 0.0,
+		style := "shop") -> void:
+	var floor_m: Material
+	match style:
+		"industrial":
+			floor_m = pbr_mat("metalplates006", 0.4, Color(0.5, 0.5, 0.52), 0.85, 0.4)
+		"outpost":
+			floor_m = pbr_mat("concrete034", 0.4, Color(0.55, 0.58, 0.62))
+		_:
+			floor_m = pbr_mat("planks021", 0.45, Color(0.6, 0.52, 0.42), 0.9)
+	deco_box(Vector3(size.x - 0.3, 0.05, size.z - 0.3),
+		center + Vector3(0, 0.05, 0), floor_m, yaw)
+	var lc := Color(1.0, 0.92, 0.78) if style == "shop" else Color(0.85, 0.92, 1.0)
+	interior_light(center + Vector3(0, size.y - 0.15, size.z * 0.3)
+		.rotated(Vector3.UP, yaw), lc)
+	interior_light(center + Vector3(0, size.y - 0.15, -size.z * 0.2)
+		.rotated(Vector3.UP, yaw), lc)
+	# Counter mid-room toward the back, off the door lane
+	counter_prop(center + Vector3(-size.x * 0.18, 0, -size.z * 0.16)
+		.rotated(Vector3.UP, yaw), yaw, minf(2.6, size.x * 0.3))
+	# Shelf row perpendicular, on the other flank
+	shelf_unit(center + Vector3(size.x * 0.24, 0, size.z * 0.05)
+		.rotated(Vector3.UP, yaw), yaw + PI / 2, minf(3.0, size.z * 0.45))
+	match style:
+		"industrial":
+			pallet_stack(center + Vector3(size.x * 0.05, 0, size.z * 0.3)
+				.rotated(Vector3.UP, yaw), yaw + 0.3)
+			locker_bank(center + Vector3(-size.x * 0.3, 0, -size.z * 0.5 + 0.35)
+				.rotated(Vector3.UP, yaw), yaw)
+		"outpost":
+			locker_bank(center + Vector3(-size.x * 0.28, 0, -size.z * 0.5 + 0.35)
+				.rotated(Vector3.UP, yaw), yaw, 3)
+			table_set(center + Vector3(size.x * 0.28, 0, size.z * 0.3)
+				.rotated(Vector3.UP, yaw), yaw + 0.4)
+		_:
+			shelf_unit(center + Vector3(-size.x * 0.1, 0, -size.z * 0.5 + 0.35)
+				.rotated(Vector3.UP, yaw), yaw, minf(3.4, size.x * 0.4))
+			table_set(center + Vector3(size.x * 0.3, 0, size.z * 0.32)
+				.rotated(Vector3.UP, yaw), yaw + 0.5)
+
 ## Instantiates a Blender-authored organic prop (assets/models/props/*.glb:
 ## palm, crag_a/b, boulder_a/b). Deco only — gameplay collision stays on the
 ## simple primitives. `override` re-skins every surface, so the shared crag

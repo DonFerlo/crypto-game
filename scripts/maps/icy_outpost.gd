@@ -198,6 +198,9 @@ func _outpost_building() -> void:
 	deco_box(Vector3(2.6, 0.18, 2.0), Vector3(-1.5, 3.7, 21.5), _snow_cap)
 	# Outside stairs up the east flank
 	stairway(Vector3(6.1, 0, 25.8), 0.0, 7, 0.5, 0.95, 1.7, _ice_dark, _steel)
+	# Furnished interior (doorway faces -Z toward the lanes at z=16, so the
+	# room's local +Z is world -Z: yaw PI)
+	interior_pass(Vector3(0, 0, 20), Vector3(10, 3.2, 8), PI, "outpost")
 	# Interior brazier light so the inside isn't a black box
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.7, 0.4)

@@ -109,12 +109,18 @@ func district_neon_core(c: Vector3, s: float, rng: RandomNumberGenerator) -> voi
 				window_mat(t[2], Vector2(5, int(h / 2.2)), 0.4, rng.randf() * 10.0), yaw)
 		deco_box(Vector3(7.4, 0.6, 7.4), pos + Vector3(0, h + 0.3, 0), trim)
 	neon_sign("BASIN", c + Vector3(-s * 0.55, 23.5, -s * 0.55), Color(0.1, 0.9, 0.8))
-	# Two enterable shops: 3 walls + doorway gap front, flat roof + stair up
+	# Two enterable shops: doorway front AND back door (no one-door camp
+	# rooms — interior kit spec), flat roof + stair up, furnished interior.
 	for shop in [[Vector3(-s * 0.5, 0, s * 0.45), 0.0], [Vector3(0, 0, -s * 0.1), PI]]:
 		var p: Vector3 = c + shop[0]
 		var yaw: float = shop[1]
-		panel_wall(Vector3(10, 3.4, 0.4), p + Vector3(0, 1.7, -4).rotated(Vector3.UP, yaw),
-			facade, trim, yaw)
+		# Back: stubs leaving a 2.0m rear door at the east corner
+		panel_wall(Vector3(6.6, 3.4, 0.4), p + Vector3(-1.7, 1.7, -4)
+			.rotated(Vector3.UP, yaw), facade, trim, yaw)
+		solid_box(Vector3(1.4, 3.4, 0.4), p + Vector3(4.3, 1.7, -4)
+			.rotated(Vector3.UP, yaw), facade, yaw)
+		solid_box(Vector3(2.0, 1.2, 0.4), p + Vector3(2.6, 2.8, -4)
+			.rotated(Vector3.UP, yaw), facade, yaw)
 		for side in [-1.0, 1.0]:
 			panel_wall(Vector3(0.4, 3.4, 8), p + Vector3(side * 5, 1.7, 0)
 				.rotated(Vector3.UP, yaw), facade, trim, yaw)
@@ -122,6 +128,7 @@ func district_neon_core(c: Vector3, s: float, rng: RandomNumberGenerator) -> voi
 		for side in [-1.0, 1.0]:
 			solid_box(Vector3(3.8, 3.4, 0.4), p + Vector3(side * 3.1, 1.7, 4)
 				.rotated(Vector3.UP, yaw), facade, yaw)
+		interior_pass(p, Vector3(10, 3.4, 8), yaw, "shop")
 		solid_box(Vector3(10.4, 0.4, 8.8), p + Vector3(0, 3.6, 0).rotated(Vector3.UP, yaw),
 			facade, yaw)
 		railing(9.6, p + Vector3(0, 3.8, -4.1).rotated(Vector3.UP, yaw), yaw, trim,
@@ -156,6 +163,7 @@ func district_foundry_yard(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 	solid_box(Vector3(17, 0.5, 12.5), w + Vector3(0, 5.25, 0), steel)
 	hazard_stripe(15.0, w + Vector3(0, 0.06, 5.9), 0.0)
 	wall_light(w + Vector3(0, 4.4, -5.2), 0.0, Color(1.0, 0.7, 0.3))
+	interior_pass(w, Vector3(16, 5.0, 11), 0.0, "industrial")
 	loot_cluster(w, 5, 5.0, rng)
 	# Container maze SE of the warehouse
 	for k in [[Vector3(s * 0.3, 0, s * 0.2), 0.2, Color(0.7, 0.3, 0.2)],
