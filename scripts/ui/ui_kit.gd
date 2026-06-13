@@ -76,20 +76,23 @@ static func _wire_hover_sfx(b: Button) -> void:
 
 ## Big slanted call-to-action (the FIND DUEL button from the mockup).
 static func cta_button(text: String) -> Button:
+	const VIOLET := Color(0.62, 0.40, 1.0)
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_color_override("font_color", Color(0.02, 0.15, 0.1))
-	b.add_theme_color_override("font_hover_color", Color(0.02, 0.15, 0.1))
-	b.add_theme_color_override("font_pressed_color", Color(0.02, 0.15, 0.1))
-	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
-	var style := flat_style(SOLANA, SOLANA, 1, 10, -0.07)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.18, 0.9))
+	b.add_theme_constant_override("outline_size", 4)
+	var style := flat_style(VIOLET, VIOLET, 1, 10, -0.07)
 	b.add_theme_stylebox_override("normal", style)
 	var hover := style.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.3, 1.0, 0.78)
+	hover.bg_color = Color(0.74, 0.56, 1.0)
+	hover.border_color = Color(0.74, 0.56, 1.0)
 	b.add_theme_stylebox_override("hover", hover)
 	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.05, 0.7, 0.5)
+	pressed.bg_color = Color(0.46, 0.28, 0.82)
 	b.add_theme_stylebox_override("pressed", pressed)
 	var disabled := style.duplicate() as StyleBoxFlat
 	disabled.bg_color = Color(0.16, 0.18, 0.22)
@@ -99,7 +102,7 @@ static func cta_button(text: String) -> Button:
 	_wire_hover_sfx(b)
 	return b
 
-## Small bordered status chip ("◎ 4.20 SOL", username) for the top bar.
+## Small bordered status chip (e.g. username) for the top bar.
 static func chip(text: String, border: Color, color: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel",
@@ -133,6 +136,34 @@ static func pill(text: String, border: Color, color: Color) -> PanelContainer:
 	p.add_theme_stylebox_override("panel",
 		flat_style(Color(0.02, 0.015, 0.07, 0.7), border, 1, 18))
 	p.add_child(label(text, 14, color))
+	return p
+
+## The Solana brand mark (gradient three-bar logo). Loaded at runtime so the
+## SVG import order can't break script compilation.
+static func sol_mark() -> Texture2D:
+	return load("res://assets/ui/solana_mark.svg") as Texture2D
+
+## Small TextureRect of the Solana mark, sized square for inline use in chips
+## and stake displays. Replaces the old ◎ glyph (rendered as tofu).
+static func sol_icon(px := 16) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = sol_mark()
+	t.custom_minimum_size = Vector2(px, px)
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return t
+
+## Pill chip with a leading Solana mark + text, e.g. the balance chip.
+## The label is exposed as the pill's grandchild (HBox child 1) for updates.
+static func sol_pill(text: String, border: Color, color: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel",
+		flat_style(Color(0.02, 0.015, 0.07, 0.7), border, 1, 18))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.add_child(sol_icon(16))
+	h.add_child(label(text, 14, color))
+	p.add_child(h)
 	return p
 
 ## Slim underline tab: transparent body, muted text; the active tab gets

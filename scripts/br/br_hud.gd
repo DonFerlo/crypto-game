@@ -188,7 +188,7 @@ class MinimapOverlay:
 				p - fwd * 3.5 - side * 4.0]), UiKit.SOLANA)
 
 func show_stake_banner(entry_fee: float) -> void:
-	_banner.text = "STAKED MATCH ◎%.2f — SIGN ENTRY IN PHANTOM" % entry_fee
+	_banner.text = "STAKED MATCH %.2f SOL — SIGN ENTRY IN PHANTOM" % entry_fee
 	_banner.visible = true
 	_banner_timer = 12.0
 

@@ -4,13 +4,15 @@ extends Node
 enum MapId { NEON_CITY, SKY_PLATFORM, SOLAR_COURTYARD, ICY_OUTPOST, LAVA_PIT }
 
 var selected_map: MapId = MapId.NEON_CITY
-var stake_sol: float = 1.0
-var enemy_stake_sol: float = 1.0
+var stake_sol: float = 0.1
+var enemy_stake_sol: float = 0.1
 var duel_tokens: int = 2450
 var kills_to_win: int = 5
 var match_time_limit: float = 300.0
 var bot_difficulty: float = 0.55  # 0..1
+var br_variant := "mini"  # "mini" (8p Neon Basin) | "full" (16p island)
 var vault_sol: float = 4.20  # placeholder until wallet login (Phase 3)
+var onchain_match: Dictionary = {}
 
 var map_names := {
 	MapId.NEON_CITY: "NEON CITY",
@@ -27,8 +29,38 @@ var map_taglines := {
 	MapId.LAVA_PIT: "Low ground. High pressure.",
 }
 
+## Per-map preview thumbnails for the lobby map pool (imported textures).
+var map_thumbs := {
+	MapId.NEON_CITY: "res://assets/ui/map_thumbs/neon_city.png",
+	MapId.SKY_PLATFORM: "res://assets/ui/map_thumbs/sky_platform.png",
+	MapId.SOLAR_COURTYARD: "res://assets/ui/map_thumbs/solar_courtyard.png",
+	MapId.ICY_OUTPOST: "res://assets/ui/map_thumbs/icy_outpost.png",
+	MapId.LAVA_PIT: "res://assets/ui/map_thumbs/lava_pit.png",
+}
+
+## Battle Royale variant metadata (mode-aware lobby cards).
+var br_map_names := {"mini": "TROPIC ATOLL", "full": "DUELVERSE ARCHIPELAGO"}
+var br_map_taglines := {
+	"mini": "Cover-dense tropical island. Fast circles.",
+	"full": "Seven-district archipelago. Bridges & ziplines.",
+}
+var br_map_thumbs := {
+	"mini": "res://assets/ui/map_thumbs/tropic_atoll.png",
+	"full": "res://assets/ui/map_thumbs/archipelago.png",
+}
+
+## Static USD estimate for stake hints — there is no live SOL price feed, so
+## this is a fixed reference rate, not a quote.
+const SOL_USD := 70.0
+
+func usd(sol: float) -> String:
+	return "≈ $%.2f" % (sol * SOL_USD)
+
 func pot() -> float:
 	return stake_sol + enemy_stake_sol
+
+func clear_onchain_match() -> void:
+	onchain_match = {}
 
 func _enter_tree() -> void:
 	_setup_inputs()

@@ -403,7 +403,7 @@ func _build_bottom_left(root: Control) -> void:
 	v.add_child(bottom)
 	_ammo_label = _label("30 / 120", 20, Color.WHITE)
 	bottom.add_child(_ammo_label)
-	_pot_label = _label("◎ %.2f SOL POT" % GameState.pot(), 16, SOLANA)
+	_pot_label = _label("%.2f SOL POT" % GameState.pot(), 16, SOLANA)
 	bottom.add_child(_pot_label)
 	_reload_label = _label("RELOADING", 14, Color(1.0, 0.8, 0.3))
 	v.add_child(_reload_label)
@@ -638,11 +638,11 @@ func show_match_end(player_won: bool) -> void:
 	if player_won:
 		title.text = "VICTORY"
 		title.add_theme_color_override("font_color", SOLANA)
-		sub.text = "◎ +%.2f SOL  —  POT CLAIMED" % GameState.pot()
+		sub.text = "+%.2f SOL  —  POT CLAIMED" % GameState.pot()
 	else:
 		title.text = "DEFEAT"
 		title.add_theme_color_override("font_color", RED)
-		sub.text = "◎ -%.2f SOL  —  POT LOST" % GameState.stake_sol
+		sub.text = "-%.2f SOL  —  POT LOST" % GameState.stake_sol
 	var s: Dictionary = mm.player_stats
 	stats.text = "K/D %d/%d   ·   DMG %d   ·   ACC %d%%   ·   HS %d   ·   BEST STREAK %d" % [
 		mm.player_kills, mm.bot_kills, int(s.damage),

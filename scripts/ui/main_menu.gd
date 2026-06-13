@@ -5,22 +5,49 @@ extends Control
 
 const ACCENT := UiKit.ACCENT
 const CYAN := UiKit.CYAN
-const SOLANA := UiKit.SOLANA
+## Lobby primary accent — vivid violet (the screen leans violet + cyan, no green).
+const PRIMARY := Color(0.62, 0.40, 1.0)
 const SkinArtPreviewScript := preload("res://scripts/ui/skin_art_preview.gd")
 
 var _penguin: Node3D
 var _map_buttons: Array[Button] = []
-var _stake_label: Label
-var _stakes := [0.1, 0.25, 0.5, 1.0, 2.5, 5.0]
-var _stake_idx := 3
 
 const SKIN_NAMES := {"penguin": "PENGUIN SOL HOODIE", "frog": "FROG DARK TECH"}
 
-var _map_sel_label: Label
+## Lobby modes. "ranked" (online 1v1 escrow), "practice" (vs bot), "mini"/"full"
+## (battle royale variants), "private" (own server). Selecting one reshapes the
+## hero copy, party slots, map pool and the single launch CTA.
+var _active_mode := "ranked"
+var _mode_buttons := {}
+const MODE_ORDER := ["ranked", "practice", "mini", "full", "private"]
+
+## Quick-pick wager presets in SOL plus a typed custom amount. Default 0.1 SOL
+## (~$7) so casual bets are the norm, not 1 SOL (~$70).
+var _stake_presets := [0.01, 0.05, 0.1, 0.25, 0.5, 1.0]
+var _stake_chips: Array[Button] = []
+var _stake_value_label: Label
+var _stake_usd_label: Label
 var _pot_label: Label
+var _custom_edit: LineEdit
+
+# Mode-aware copy refs (left rail) repopulated by _select_mode.
+var _eyebrow_label: Label
+var _headline_label: Label
+var _subhead_label: Label
+var _copy_label: Label
+var _party_count_label: Label
+var _opp_name_label: Label
+var _opp_sub_label: Label
+
+# Map pool refs (right rail) rebuilt per mode by _rebuild_map_panel.
+var _map_panel_head: Label
+var _map_sel_label: Label
+var _map_list: VBoxContainer
+
 var _party_skin_label: Label
 var _vault_status_label: Label
 var _balance_chip: PanelContainer
+var _balance_label: Label
 var _name_chip: PanelContainer
 var _advanced_panel: PanelContainer
 var _wallet_panel: PanelContainer
@@ -44,37 +71,41 @@ func _ready() -> void:
 			Wallet.refresh_vault())
 		if Wallet.is_connected_wallet():
 			Wallet.refresh_vault()
-	_update_duel_gate()
+	_set_stake(GameState.stake_sol)
+	_select_mode(_active_mode)
 
 func _refresh_wallet_chips() -> void:
-	(_balance_chip.get_child(0) as Label).text = "◎ %.2f SOL" % GameState.vault_sol
+	_balance_label.text = "%.2f SOL" % GameState.vault_sol
 	if not Wallet.username.is_empty():
 		(_name_chip.get_child(0) as Label).text = "🐧 " + Wallet.username
 	_update_duel_gate()
 
-## On web, staked duels need a connected wallet whose vault covers the
-## stake; FIND DUEL greys out until then. Desktop play is ungated.
+## On web, staked online duels need a connected wallet whose vault covers the
+## stake; the CTA greys out until then. Practice/private and desktop are ungated.
 func _update_duel_gate() -> void:
 	if _duel_btn == null:
 		return
+	var staked := _active_mode == "ranked"
 	var gated := false
-	if Wallet.available():
+	if staked and Wallet.available():
 		if not Wallet.is_connected_wallet():
 			gated = true
 			_duel_hint.text = "CONNECT PHANTOM (TOP RIGHT) TO PLAY"
 		elif Wallet.spendable_sol < GameState.stake_sol:
 			gated = true
-			_duel_hint.text = "DEPOSIT ◎ %.2f IN THE WALLET TAB TO PLAY" \
+			_duel_hint.text = "DEPOSIT %.2f SOL IN THE WALLET TAB TO PLAY" \
 				% (GameState.stake_sol - Wallet.spendable_sol)
 	_duel_btn.disabled = gated
 	_duel_hint.visible = gated
 	if _vault_status_label:
-		if not Wallet.available():
+		if not staked:
+			_vault_status_label.text = "NO STAKE REQUIRED FOR THIS MODE."
+		elif not Wallet.available():
 			_vault_status_label.text = "LOCAL MODE — STAKES SIMULATED, NO WALLET NEEDED."
 		elif not Wallet.is_connected_wallet():
 			_vault_status_label.text = "CONNECT PHANTOM TO PLAY STAKED DUELS."
 		elif gated:
-			_vault_status_label.text = "VAULT SHORT ◎ %.2f FOR THE CURRENT STAKE." \
+			_vault_status_label.text = "VAULT SHORT %.2f SOL FOR THE CURRENT STAKE." \
 				% (GameState.stake_sol - Wallet.spendable_sol)
 		else:
 			_vault_status_label.text = "WALLET CONNECTED. VAULT COVERS THE CURRENT STAKE."
@@ -129,7 +160,7 @@ func _build_ui() -> void:
 	_build_skin_panel()
 
 func _build_wallet_panel() -> void:
-	_wallet_panel = UiKit.panel(SOLANA)
+	_wallet_panel = UiKit.panel(PRIMARY)
 	_wallet_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_wallet_panel.position += Vector2(-150, 70)
 	_wallet_panel.visible = false
@@ -147,7 +178,7 @@ func _build_wallet_panel() -> void:
 	amount.text = "0.5"
 	amount.custom_minimum_size = Vector2(90, 38)
 	row.add_child(amount)
-	row.add_child(UiKit.label("SOL", 14, SOLANA))
+	row.add_child(UiKit.label("SOL", 14, PRIMARY))
 	var dep := UiKit.button("DEPOSIT", 13)
 	dep.pressed.connect(func() -> void:
 		var sol := amount.text.strip_edges().to_float()
@@ -196,7 +227,7 @@ func _build_top_bar() -> void:
 	var brand := HBoxContainer.new()
 	brand.add_theme_constant_override("separation", 0)
 	brand.add_child(UiKit.label("DUEL", 24, Color.WHITE))
-	brand.add_child(UiKit.label("VERSE", 24, SOLANA))
+	brand.add_child(UiKit.label("VERSE", 24, PRIMARY))
 	h.add_child(brand)
 	h.add_child(UiKit.spacer(0))
 
@@ -223,12 +254,13 @@ func _build_top_bar() -> void:
 	h.add_child(stretch)
 
 	_connect_btn = UiKit.button("👻 CONNECT PHANTOM", 15)
-	_connect_btn.add_theme_color_override("font_color", SOLANA)
+	_connect_btn.add_theme_color_override("font_color", PRIMARY)
 	_connect_btn.pressed.connect(func() -> void:
 		_connect_btn.text = "OPENING PHANTOM…"
 		Wallet.connect_wallet())
 	h.add_child(_connect_btn)
-	_balance_chip = UiKit.pill("◎ %.2f SOL" % GameState.vault_sol, SOLANA, SOLANA)
+	_balance_chip = UiKit.sol_pill("%.2f SOL" % GameState.vault_sol, PRIMARY, PRIMARY)
+	_balance_label = (_balance_chip.get_child(0) as HBoxContainer).get_child(1) as Label
 	h.add_child(_balance_chip)
 	_name_chip = UiKit.pill("🐧 " + Settings.player_name, ACCENT, Color.WHITE)
 	h.add_child(_name_chip)
@@ -242,7 +274,7 @@ func _build_top_bar() -> void:
 ## Equipped-skin label pill floating over the center stage, above the dock.
 func _build_skin_pill() -> void:
 	var pill := UiKit.pill("%s · EQUIPPED" % SKIN_NAMES.get(Settings.selected_skin, ""),
-		SOLANA, SOLANA)
+		PRIMARY, PRIMARY)
 	pill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -308,18 +340,19 @@ func _build_left_rail() -> void:
 
 	var eyebrow := HBoxContainer.new()
 	cv.add_child(eyebrow)
-	eyebrow.add_child(UiKit.label("RANKED QUEUE", 11, UiKit.MUTED))
+	_eyebrow_label = UiKit.label("RANKED QUEUE", 11, UiKit.MUTED)
+	eyebrow.add_child(_eyebrow_label)
 	eyebrow.add_child(_hfill())
-	eyebrow.add_child(UiKit.label("● LIVE", 11, SOLANA))
+	eyebrow.add_child(UiKit.label("● LIVE", 11, PRIMARY))
 
-	cv.add_child(UiKit.label("PURE AIM.", 32, Color.WHITE))
-	cv.add_child(UiKit.label("PURE DUELS.", 32, SOLANA))
-	var copy := UiKit.label(
-		"Stake SOL, lock a map, and enter a first-to-%d arena duel built around movement, tracking, and clean gunfights."
-		% GameState.kills_to_win, 12, UiKit.MUTED)
-	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	copy.custom_minimum_size = Vector2(280, 0)
-	cv.add_child(copy)
+	_headline_label = UiKit.label("PURE AIM.", 32, Color.WHITE)
+	cv.add_child(_headline_label)
+	_subhead_label = UiKit.label("PURE DUELS.", 32, PRIMARY)
+	cv.add_child(_subhead_label)
+	_copy_label = UiKit.label("", 12, UiKit.MUTED)
+	_copy_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_copy_label.custom_minimum_size = Vector2(280, 0)
+	cv.add_child(_copy_label)
 
 	var party := UiKit.glass_panel()
 	party.custom_minimum_size = Vector2(310, 0)
@@ -329,9 +362,10 @@ func _build_left_rail() -> void:
 	party.add_child(pv)
 	var phead := HBoxContainer.new()
 	pv.add_child(phead)
-	phead.add_child(UiKit.label("DUEL PARTY", 11, UiKit.MUTED))
+	phead.add_child(UiKit.label("LINEUP", 11, UiKit.MUTED))
 	phead.add_child(_hfill())
-	phead.add_child(UiKit.label("2 SLOTS", 11, UiKit.MUTED))
+	_party_count_label = UiKit.label("2 SLOTS", 11, UiKit.MUTED)
+	phead.add_child(_party_count_label)
 	var me := HBoxContainer.new()
 	me.add_theme_constant_override("separation", 10)
 	pv.add_child(me)
@@ -339,18 +373,20 @@ func _build_left_rail() -> void:
 	var me_names := VBoxContainer.new()
 	me.add_child(me_names)
 	me_names.add_child(UiKit.label(Settings.player_name, 14, Color.WHITE))
-	_party_skin_label = UiKit.label(SKIN_NAMES.get(Settings.selected_skin, ""), 10, SOLANA)
+	_party_skin_label = UiKit.label(SKIN_NAMES.get(Settings.selected_skin, ""), 10, PRIMARY)
 	me_names.add_child(_party_skin_label)
 	me.add_child(_hfill())
-	me.add_child(UiKit.label("READY", 12, SOLANA))
+	me.add_child(UiKit.label("READY", 12, PRIMARY))
 	var opp := HBoxContainer.new()
 	opp.add_theme_constant_override("separation", 10)
 	pv.add_child(opp)
 	opp.add_child(_avatar_square("❓"))
 	var opp_names := VBoxContainer.new()
 	opp.add_child(opp_names)
-	opp_names.add_child(UiKit.label("MATCHMAKING", 14, UiKit.MUTED))
-	opp_names.add_child(UiKit.label("FINDING OPPONENT", 10, UiKit.MUTED))
+	_opp_name_label = UiKit.label("MATCHMAKING", 14, UiKit.MUTED)
+	opp_names.add_child(_opp_name_label)
+	_opp_sub_label = UiKit.label("FINDING OPPONENT", 10, UiKit.MUTED)
+	opp_names.add_child(_opp_sub_label)
 	opp.add_child(_hfill())
 	opp.add_child(UiKit.label("OPEN", 12, CYAN))
 
@@ -358,7 +394,7 @@ func _build_left_rail() -> void:
 static func _avatar_square(glyph: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UiKit.flat_style(
-		Color(0.08, 0.94, 0.65, 0.14), Color(0.08, 0.94, 0.65, 0.35), 1, 8))
+		Color(0.62, 0.40, 1.0, 0.14), Color(0.62, 0.40, 1.0, 0.40), 1, 8))
 	p.custom_minimum_size = Vector2(40, 40)
 	var l := UiKit.label(glyph, 18, Color.WHITE)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -382,23 +418,16 @@ func _build_right_rail() -> void:
 	map_card.add_child(mv)
 	var head := HBoxContainer.new()
 	mv.add_child(head)
-	head.add_child(UiKit.label("MAP POOL", 11, UiKit.MUTED))
+	_map_panel_head = UiKit.label("MAP POOL", 11, UiKit.MUTED)
+	head.add_child(_map_panel_head)
 	head.add_child(_hfill())
-	_map_sel_label = UiKit.label("", 11, SOLANA)
+	_map_sel_label = UiKit.label("", 11, PRIMARY)
 	head.add_child(_map_sel_label)
 	mv.add_child(UiKit.spacer(2))
-	for map_id: GameState.MapId in GameState.map_names.keys():
-		var b := UiKit.button("%s   ·   %s" % [GameState.map_names[map_id],
-			GameState.map_taglines[map_id]], 12)
-		b.add_theme_stylebox_override("normal", UiKit.flat_style(
-			Color(0.02, 0.03, 0.09, 0.5), Color(1, 1, 1, 0.10), 1, 8))
-		b.toggle_mode = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(300, 40)
-		b.pressed.connect(_select_map.bind(map_id))
-		mv.add_child(b)
-		_map_buttons.append(b)
-	_select_map(GameState.selected_map)
+	_map_list = VBoxContainer.new()
+	_map_list.add_theme_constant_override("separation", 6)
+	mv.add_child(_map_list)
+	# Filled per mode by _rebuild_map_panel(); _select_mode (in _ready) calls it.
 
 	var vault := UiKit.glass_panel()
 	vault.custom_minimum_size = Vector2(330, 0)
@@ -416,8 +445,8 @@ func _build_right_rail() -> void:
 	_vault_status_label.custom_minimum_size = Vector2(300, 0)
 	vv.add_child(_vault_status_label)
 
-## Bottom action dock (Broadcast Hero): mode buttons, stake stepper, and the
-## FIND DUEL CTA in one glass bar; online status line beneath it.
+## Bottom action dock: mode selectors, a wager picker (preset chips + custom
+## field), and one adaptive launch CTA in a glass bar; status line beneath it.
 func _build_dock() -> void:
 	var wrap := VBoxContainer.new()
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -432,46 +461,28 @@ func _build_dock() -> void:
 	var dock := UiKit.glass_panel(16)
 	margin.add_child(dock)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", 12)
 	dock.add_child(h)
 
-	h.add_child(_mode_button("1V1 RANKED", "FIRST TO %d" % GameState.kills_to_win,
-		true, Callable()))
-	h.add_child(_mode_button("PRACTICE", "VS BOT", false, _start_match))
-	h.add_child(_mode_button("MINI ROYALE", "8 PLAYERS", false, func() -> void:
-		GameState.br_variant = "mini"
-		get_tree().change_scene_to_file("res://scenes/br_match.tscn")))
-	h.add_child(_mode_button("BATTLE ROYALE", "16 PLAYERS", false, func() -> void:
-		GameState.br_variant = "full"
-		get_tree().change_scene_to_file("res://scenes/br_match.tscn")))
-	h.add_child(_mode_button("PRIVATE", "OWN SERVER", false, func() -> void:
-		_advanced_panel.visible = not _advanced_panel.visible))
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 8)
+	h.add_child(modes)
+	modes.add_child(_mode_button("ranked", "1V1 RANKED", "FIRST TO %d" % GameState.kills_to_win))
+	modes.add_child(_mode_button("practice", "PRACTICE", "VS BOT"))
+	modes.add_child(_mode_button("mini", "MINI ROYALE", "8 PLAYERS"))
+	modes.add_child(_mode_button("full", "BATTLE ROYALE", "16 PLAYERS"))
+	modes.add_child(_mode_button("private", "PRIVATE", "OWN SERVER"))
 
 	h.add_child(_hfill())
-
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 0)
-	h.add_child(sv)
-	sv.add_child(UiKit.label("STAKE", 10, UiKit.MUTED))
-	_stake_label = UiKit.label("◎ %.2f" % _stakes[_stake_idx], 24, Color.WHITE)
-	sv.add_child(_stake_label)
-	_pot_label = UiKit.label("WINNER TAKES ◎ %.2f" % GameState.pot(), 10, UiKit.MUTED)
-	sv.add_child(_pot_label)
-	var minus := UiKit.button("−", 18)
-	minus.custom_minimum_size = Vector2(44, 44)
-	minus.pressed.connect(_change_stake.bind(-1))
-	h.add_child(minus)
-	var plus := UiKit.button("+", 18)
-	plus.custom_minimum_size = Vector2(44, 44)
-	plus.pressed.connect(_change_stake.bind(1))
-	h.add_child(plus)
+	h.add_child(_build_stake_block())
 
 	var cta_box := VBoxContainer.new()
 	cta_box.add_theme_constant_override("separation", 4)
+	cta_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(cta_box)
 	_duel_btn = UiKit.cta_button("FIND DUEL")
-	_duel_btn.custom_minimum_size = Vector2(240, 62)
-	_duel_btn.pressed.connect(_find_online_duel)
+	_duel_btn.custom_minimum_size = Vector2(220, 62)
+	_duel_btn.pressed.connect(_launch_active_mode)
 	cta_box.add_child(_duel_btn)
 	_duel_hint = UiKit.label("", 12, Color(1.0, 0.75, 0.3))
 	_duel_hint.visible = false
@@ -483,18 +494,208 @@ func _build_dock() -> void:
 	wrap.add_child(_online_status)
 	wrap.add_child(UiKit.spacer(8))
 
-## Two-line dock mode button: bold title + muted sublabel. `on_press` may be
-## an empty Callable for the always-active ranked mode.
-func _mode_button(title: String, sub: String, active: bool, on_press: Callable) -> Button:
+## Wager picker: big SOL value + USD hint + pot, with preset chips and a typed
+## custom amount. Replaces the old −/+ stepper (which only ever did 1 SOL ≈ $70).
+func _build_stake_block() -> Control:
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 2)
+	sv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	sv.add_child(top)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 0)
+	top.add_child(head)
+	head.add_child(UiKit.label("STAKE", 10, UiKit.MUTED))
+	var val := HBoxContainer.new()
+	val.add_theme_constant_override("separation", 6)
+	head.add_child(val)
+	val.add_child(UiKit.sol_icon(20))
+	_stake_value_label = UiKit.label("", 22, Color.WHITE)
+	val.add_child(_stake_value_label)
+	var meta := VBoxContainer.new()
+	meta.add_theme_constant_override("separation", 0)
+	meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(meta)
+	_stake_usd_label = UiKit.label("", 12, PRIMARY)
+	meta.add_child(_stake_usd_label)
+	_pot_label = UiKit.label("", 10, UiKit.MUTED)
+	meta.add_child(_pot_label)
+
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 6)
+	sv.add_child(chips)
+	_stake_chips.clear()
+	for sol: float in _stake_presets:
+		var b := _stake_chip(sol)
+		chips.add_child(b)
+		_stake_chips.append(b)
+	_custom_edit = LineEdit.new()
+	_custom_edit.placeholder_text = "CUSTOM"
+	_custom_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_custom_edit.custom_minimum_size = Vector2(80, 38)
+	_custom_edit.tooltip_text = "Type any SOL amount"
+	_custom_edit.text_submitted.connect(func(t: String) -> void: _apply_custom_stake(t))
+	_custom_edit.focus_exited.connect(func() -> void: _apply_custom_stake(_custom_edit.text))
+	chips.add_child(_custom_edit)
+	return sv
+
+## One quick-pick wager chip. Selecting it clears any typed custom amount.
+func _stake_chip(sol: float) -> Button:
+	var b := UiKit.button(_fmt_sol(sol), 13)
+	b.toggle_mode = true
+	b.custom_minimum_size = Vector2(54, 38)
+	b.add_theme_stylebox_override("normal",
+		UiKit.flat_style(Color(0.02, 0.03, 0.09, 0.6), Color(1, 1, 1, 0.12), 1, 8))
+	b.pressed.connect(func() -> void:
+		_custom_edit.text = ""
+		_set_stake(sol))
+	return b
+
+func _apply_custom_stake(text: String) -> void:
+	var sol := text.strip_edges().to_float()
+	if sol > 0.0:
+		_set_stake(sol)
+
+## Trim trailing zeros so presets read "0.01"/"0.1"/"1", not "0.010"/"1.00".
+static func _fmt_sol(sol: float) -> String:
+	var s := "%.3f" % sol
+	if s.contains("."):
+		s = s.rstrip("0").rstrip(".")
+	return s
+
+func _set_stake(sol: float) -> void:
+	sol = clampf(sol, 0.001, 100.0)
+	GameState.stake_sol = sol
+	GameState.enemy_stake_sol = sol
+	_stake_value_label.text = "%s SOL" % _fmt_sol(sol)
+	_stake_usd_label.text = GameState.usd(sol)
+	_pot_label.text = "POT %s SOL" % _fmt_sol(GameState.pot())
+	for i in _stake_chips.size():
+		var on := is_equal_approx(_stake_presets[i], sol)
+		_stake_chips[i].button_pressed = on
+		var st := _stake_chips[i].get_theme_stylebox("normal") as StyleBoxFlat
+		st.border_color = PRIMARY if on else Color(1, 1, 1, 0.12)
+		st.set_border_width_all(2 if on else 1)
+	_update_duel_gate()
+
+## A dock mode selector: bold title + muted sublabel; clicking selects the mode.
+func _mode_button(mode: String, title: String, sub: String) -> Button:
 	var b := UiKit.button("%s\n%s" % [title, sub], 12)
 	b.custom_minimum_size = Vector2(0, 52)
-	if active:
-		var style := UiKit.flat_style(Color(0.04, 0.28, 0.20, 0.9), SOLANA, 2, 10)
-		b.add_theme_stylebox_override("normal", style)
-		b.add_theme_stylebox_override("hover", style)
-	if not on_press.is_null():
-		b.pressed.connect(on_press)
+	b.pressed.connect(_select_mode.bind(mode))
+	_mode_buttons[mode] = b
 	return b
+
+## Switch the active lobby mode: restyle the selectors, reshape the hero copy,
+## the party slots, the map pool, and the launch CTA.
+func _select_mode(mode: String) -> void:
+	_active_mode = mode
+	for m: String in _mode_buttons.keys():
+		var b := _mode_buttons[m] as Button
+		var on := m == mode
+		if on:
+			var s := UiKit.flat_style(Color(0.16, 0.10, 0.34, 0.95), PRIMARY, 2, 10)
+			b.add_theme_stylebox_override("normal", s)
+			b.add_theme_stylebox_override("hover", s)
+		else:
+			b.add_theme_stylebox_override("normal",
+				UiKit.flat_style(UiKit.BG, UiKit.ACCENT, 1, 10))
+			b.add_theme_stylebox_override("hover",
+				UiKit.flat_style(Color(0.15, 0.1, 0.3, 0.95), CYAN, 1, 10))
+	_apply_mode_copy(mode)
+	_rebuild_map_panel()
+	_duel_btn.text = {
+		"ranked": "FIND DUEL", "practice": "START", "mini": "DROP IN",
+		"full": "DROP IN", "private": "OPEN PANEL",
+	}.get(mode, "PLAY")
+	_update_duel_gate()
+
+const MODE_COPY := {
+	"ranked": {"eyebrow": "RANKED QUEUE", "h1": "PURE AIM.", "h2": "PURE DUELS.",
+		"copy": "Stake SOL, lock a map, and enter a first-to-%d arena duel built around movement, tracking, and clean gunfights.",
+		"slots": "2 SLOTS", "opp": "MATCHMAKING", "opp_sub": "FINDING OPPONENT"},
+	"practice": {"eyebrow": "PRACTICE", "h1": "WARM UP.", "h2": "VS BOT.",
+		"copy": "Drill movement and aim against a bot on any map. No stake, no queue — jump straight in.",
+		"slots": "1V1", "opp": "PRACTICE BOT", "opp_sub": "READY"},
+	"mini": {"eyebrow": "MINI ROYALE", "h1": "DROP IN.", "h2": "LAST ONE STANDS.",
+		"copy": "8 players parachute onto Tropic Atoll. Loot, fight, and outlast the shrinking storm to take the pot.",
+		"slots": "8 PLAYERS", "opp": "LOBBY", "opp_sub": "7 RIVALS + BOTS"},
+	"full": {"eyebrow": "BATTLE ROYALE", "h1": "DROP. LOOT.", "h2": "SURVIVE.",
+		"copy": "16 players across the Duelverse Archipelago — seven districts, bridges and ziplines, one winner.",
+		"slots": "16 PLAYERS", "opp": "LOBBY", "opp_sub": "15 RIVALS + BOTS"},
+	"private": {"eyebrow": "PRIVATE", "h1": "YOUR SERVER.", "h2": "YOUR RULES.",
+		"copy": "Host or join a private match by address. Open the panel below to connect and create a challenge.",
+		"slots": "2 SLOTS", "opp": "PRIVATE", "opp_sub": "INVITE ONLY"},
+}
+
+func _apply_mode_copy(mode: String) -> void:
+	var c: Dictionary = MODE_COPY[mode]
+	_eyebrow_label.text = c.eyebrow
+	_headline_label.text = c.h1
+	_subhead_label.text = c.h2
+	_copy_label.text = (c.copy as String) % GameState.kills_to_win \
+		if (c.copy as String).contains("%d") else c.copy
+	_party_count_label.text = c.slots
+	_opp_name_label.text = c.opp
+	_opp_sub_label.text = c.opp_sub
+
+## Repopulate the map pool for the active mode: the 5 duel maps (selectable
+## thumbnails) for duel/practice/private, or a single BR map hero card.
+func _rebuild_map_panel() -> void:
+	for ch in _map_list.get_children():
+		ch.queue_free()
+	_map_buttons.clear()
+	if _active_mode == "mini" or _active_mode == "full":
+		_map_panel_head.text = "BATTLE ROYALE MAP"
+		_map_sel_label.text = "%d PLAYERS" % (8 if _active_mode == "mini" else 16)
+		_map_list.add_child(_br_map_card(_active_mode))
+	else:
+		_map_panel_head.text = "MAP POOL"
+		for map_id: GameState.MapId in GameState.map_names.keys():
+			var b := _duel_map_row(map_id)
+			_map_list.add_child(b)
+			_map_buttons.append(b)
+		_select_map(GameState.selected_map)
+
+## Selectable duel-map row with a thumbnail icon + name/tagline.
+func _duel_map_row(map_id: GameState.MapId) -> Button:
+	var b := UiKit.button("  %s\n  %s" % [GameState.map_names[map_id],
+		GameState.map_taglines[map_id]], 12)
+	var tex: Texture2D = load(GameState.map_thumbs[map_id]) \
+		if ResourceLoader.exists(GameState.map_thumbs[map_id]) else null
+	if tex:
+		b.icon = tex
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 60)
+	b.add_theme_stylebox_override("normal", UiKit.flat_style(
+		Color(0.02, 0.03, 0.09, 0.5), Color(1, 1, 1, 0.10), 1, 8))
+	b.toggle_mode = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(300, 52)
+	b.pressed.connect(_select_map.bind(map_id))
+	return b
+
+## Big BR map banner card (concept art thumbnail + name + tagline).
+func _br_map_card(variant: String) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	var path: String = GameState.br_map_thumbs[variant]
+	if ResourceLoader.exists(path):
+		var tr := TextureRect.new()
+		tr.texture = load(path)
+		tr.custom_minimum_size = Vector2(300, 150)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.clip_contents = true
+		v.add_child(tr)
+	v.add_child(UiKit.label(GameState.br_map_names[variant], 16, Color.WHITE))
+	var tag := UiKit.label(GameState.br_map_taglines[variant], 11, UiKit.MUTED)
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.custom_minimum_size = Vector2(300, 0)
+	v.add_child(tag)
+	return v
 
 func _build_advanced_panel() -> void:
 	_advanced_panel = UiKit.panel(Color(0.25, 0.25, 0.4))
@@ -564,7 +765,7 @@ func _create_challenge_with_wager() -> void:
 		_online_status.text = "WAITING FOR AN OPPONENT TO JOIN…"
 		return
 	_pending_chain_action = "create_challenge"
-	_online_status.text = "LOCKING ◎ %.2f STAKE IN PHANTOM…" % GameState.stake_sol
+	_online_status.text = "LOCKING %.2f SOL STAKE IN PHANTOM…" % GameState.stake_sol
 	Wallet.create_match_from_vault(GameState.stake_sol)
 
 func _join_challenge_with_wager(ch: Dictionary) -> void:
@@ -578,7 +779,7 @@ func _join_challenge_with_wager(ch: Dictionary) -> void:
 		return
 	_pending_chain_action = "join_challenge"
 	_pending_join_challenge = int(ch.id)
-	_online_status.text = "MATCHING ◎ %.2f STAKE IN PHANTOM…" % GameState.stake_sol
+	_online_status.text = "MATCHING %.2f SOL STAKE IN PHANTOM…" % GameState.stake_sol
 	Wallet.join_match_from_vault(str(wager.host), str(wager.seed))
 
 func _build_online_ui(v: VBoxContainer) -> void:
@@ -689,17 +890,28 @@ func _select_map(map_id: GameState.MapId) -> void:
 		var selected := i == int(map_id)
 		_map_buttons[i].button_pressed = selected
 		var style := _map_buttons[i].get_theme_stylebox("normal") as StyleBoxFlat
-		style.border_color = SOLANA if selected else Color(1, 1, 1, 0.10)
+		style.border_color = PRIMARY if selected else Color(1, 1, 1, 0.10)
 		style.set_border_width_all(2 if selected else 1)
 	_map_sel_label.text = "%s SELECTED" % GameState.map_names[map_id].to_upper()
 
-func _change_stake(dir: int) -> void:
-	_stake_idx = clampi(_stake_idx + dir, 0, _stakes.size() - 1)
-	GameState.stake_sol = _stakes[_stake_idx]
-	GameState.enemy_stake_sol = _stakes[_stake_idx]
-	_stake_label.text = "◎ %.2f" % _stakes[_stake_idx]
-	_pot_label.text = "WINNER TAKES ◎ %.2f" % GameState.pot()
-	_update_duel_gate()
+## The single dock CTA dispatches by active mode.
+func _launch_active_mode() -> void:
+	match _active_mode:
+		"ranked":
+			_find_online_duel()
+		"practice":
+			_start_match()
+		"mini":
+			FX.play_2d(self, "res://audio/ui_click.wav")
+			GameState.br_variant = "mini"
+			get_tree().change_scene_to_file("res://scenes/br_match.tscn")
+		"full":
+			FX.play_2d(self, "res://audio/ui_click.wav")
+			GameState.br_variant = "full"
+			get_tree().change_scene_to_file("res://scenes/br_match.tscn")
+		"private":
+			FX.play_2d(self, "res://audio/ui_click.wav")
+			_advanced_panel.visible = not _advanced_panel.visible
 
 func _start_match() -> void:
 	FX.play_2d(self, "res://audio/ui_click.wav")

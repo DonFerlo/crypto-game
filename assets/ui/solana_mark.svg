@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" fill="none">
+  <defs>
+    <linearGradient id="sol" x1="8" y1="72" x2="92" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9945FF"/>
+      <stop offset="1" stop-color="#33DDFF"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#sol)">
+    <path d="M22 8 H90 L78 20 H10 Z"/>
+    <path d="M10 34 H78 L90 46 H22 Z"/>
+    <path d="M22 60 H90 L78 72 H10 Z"/>
+  </g>
+</svg>
