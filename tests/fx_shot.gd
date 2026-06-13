@@ -49,6 +49,11 @@ func _process(delta: float) -> void:
 			wait = 0.16
 		2:
 			_shoot(label)
+			FX.shield_shatter(self, Vector3(0, 0.9, 0))
+			label = "shield"
+			wait = 0.12
+		3:
+			_shoot(label)
 			get_tree().quit()
 	step += 1
 

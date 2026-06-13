@@ -118,6 +118,20 @@ write_wav("step_b.wav", footstep(0.12, 110, 0.35, scuff=0.55))
 write_wav("jump.wav", mix(tone(0.10, 320, 26), footstep(0.08, 150, 0.5, scuff=0.3)))
 write_wav("land.wav", footstep(0.20, 80, 0.3, scuff=0.7))
 # Pickups: rising two-note chime; overdrive gets a bigger triad
+def glassbreak(length):
+    """Bright shatter: high noise crackle under a fast downward chirp."""
+    n = int(SR * length)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = math.exp(-t * 18)
+        chirp = math.sin(2 * math.pi * (1400 - 900 * t / length) * t) * env * 0.5
+        crackle = (random.random() * 2 - 1) * math.exp(-t * 30) * 0.6
+        out.append(chirp + crackle)
+    return out
+
+
+write_wav("shield_break.wav", glassbreak(0.35))
 write_wav("pickup.wav", mix(tone(0.10, 784, 22), delayed(tone(0.14, 1175, 16), 0.07)))
 write_wav("powerup.wav", mix(tone(0.12, 523, 14), delayed(tone(0.12, 784, 13), 0.08),
                              delayed(tone(0.22, 1047, 10), 0.16)))

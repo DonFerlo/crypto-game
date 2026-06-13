@@ -256,6 +256,44 @@ static func pickup_burst(root: Node, at: Vector3, color: Color) -> void:
 	tw.tween_property(ring.material_override, "albedo_color:a", 0.0, 0.45)
 	tw.chain().tween_callback(ring.queue_free)
 
+## Shield break: a ring of flat shards bursting outward at chest height when a
+## player's shield is depleted. Reads as "their shield just popped".
+static func shield_shatter(root: Node, at: Vector3, color := Color(0.3, 0.6, 1.0)) -> void:
+	var parts := CPUParticles3D.new()
+	parts.one_shot = true
+	parts.amount = 16
+	parts.lifetime = 0.5
+	parts.explosiveness = 1.0
+	parts.spread = 180.0
+	parts.initial_velocity_min = 2.5
+	parts.initial_velocity_max = 5.0
+	parts.gravity = Vector3(0, -4, 0)
+	parts.angular_velocity_min = -360.0
+	parts.angular_velocity_max = 360.0
+	var shard := BoxMesh.new()
+	shard.size = Vector3(0.12, 0.12, 0.02)
+	shard.material = _emissive(Color(color, 0.85), 3.5)
+	parts.mesh = shard
+	root.add_child(parts)
+	parts.global_position = at
+	parts.emitting = true
+	root.get_tree().create_timer(0.7).timeout.connect(parts.queue_free)
+	# Brief expanding shell to sell the "bubble pop"
+	var shell := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	shell.mesh = sm
+	shell.material_override = _emissive(Color(color, 0.4), 2.5)
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(shell)
+	shell.global_position = at
+	var tw := shell.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(shell, "scale", Vector3.ONE * 2.2, 0.25)
+	tw.tween_property(shell.material_override, "albedo_color:a", 0.0, 0.25)
+	tw.chain().tween_callback(shell.queue_free)
+
 static func _spark_mesh(color: Color) -> Mesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.04, 0.04, 0.04)

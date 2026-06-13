@@ -544,6 +544,7 @@ func take_damage(amount: float, from: DuelPlayer, headshot := false) -> void:
 	if not alive:
 		return
 	var remaining := amount
+	var had_shield := shield > 0.0
 	if shield > 0.0:
 		var absorbed: float = minf(shield, remaining)
 		shield -= absorbed
@@ -552,6 +553,11 @@ func take_damage(amount: float, from: DuelPlayer, headshot := false) -> void:
 	_consuming = ""
 	_consume_timer = 0.0
 	_flinch = 0.5  # body squash pulse so hits read on opponents
+	# Shield just popped: shatter burst + sound at chest height
+	if had_shield and shield <= 0.0 and is_inside_tree() \
+			and (not weapons or weapons.fx_enabled):
+		FX.shield_shatter(get_tree().current_scene, chest_position())
+		FX.play_2d(self, "res://audio/shield_break.wav")
 	vitals_changed.emit()
 	damaged.emit(amount, from)
 	if health <= 0.0:
