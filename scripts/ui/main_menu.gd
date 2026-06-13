@@ -29,6 +29,7 @@ var _duel_btn: Button
 var _duel_hint: Label
 var _connect_btn: Button
 var _skin_panel: Control
+var _skin_pill_label: Label
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -122,6 +123,7 @@ func _build_ui() -> void:
 	_build_left_rail()
 	_build_right_rail()
 	_build_dock()
+	_build_skin_pill()
 	_build_advanced_panel()
 	_build_wallet_panel()
 	_build_skin_panel()
@@ -237,6 +239,17 @@ func _build_top_bar() -> void:
 	gear.pressed.connect(_open_settings)
 	h.add_child(gear)
 
+## Equipped-skin label pill floating over the center stage, above the dock.
+func _build_skin_pill() -> void:
+	var pill := UiKit.pill("%s · EQUIPPED" % SKIN_NAMES.get(Settings.selected_skin, ""),
+		SOLANA, SOLANA)
+	pill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pill.position -= Vector2(0, 132)
+	add_child(pill)
+	_skin_pill_label = pill.get_child(0) as Label
+
 func _build_skin_panel() -> void:
 	_skin_panel = SkinArtPreviewScript.new()
 	_skin_panel.visible = false
@@ -258,6 +271,8 @@ func _on_skin_equipped() -> void:
 	_penguin.add_child(gun)
 	if _party_skin_label:
 		_party_skin_label.text = SKIN_NAMES.get(Settings.selected_skin, "")
+	if _skin_pill_label:
+		_skin_pill_label.text = "%s · EQUIPPED" % SKIN_NAMES.get(Settings.selected_skin, "")
 
 func _open_locker() -> void:
 	FX.play_2d(self, "res://audio/ui_click.wav")
