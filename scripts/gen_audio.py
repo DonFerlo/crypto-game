@@ -64,6 +64,19 @@ def delayed(samples, seconds):
     return [0.0] * int(SR * seconds) + list(samples)
 
 
+def footstep(length, thud_freq, lp, scuff=0.4):
+    """Soft body-weight step: low thud + brief scuff transient."""
+    n = int(SR * length)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = math.exp(-t * 26)
+        thud = math.sin(2 * math.pi * thud_freq * t * (1 - t)) * env
+        noise = (random.random() * 2 - 1) * math.exp(-t * 70) * scuff
+        out.append(thud * 0.7 + noise)
+    return lowpass(out, lp)
+
+
 write_wav("shot_ar.wav", gunshot(0.16, 160, 38, crack=0.65, lp=0.45))
 write_wav("shot_smg.wav", gunshot(0.10, 220, 55, crack=0.7, lp=0.55))
 write_wav("shot_shotgun.wav", gunshot(0.35, 90, 16, crack=0.55, lp=0.3))
@@ -78,3 +91,8 @@ write_wav("round_start.wav", mix(tone(0.15, 660, 12), delayed(tone(0.3, 990, 9),
 write_wav("victory.wav", mix(tone(0.25, 523, 7), delayed(tone(0.25, 659, 7), 0.18),
                              delayed(tone(0.45, 784, 5), 0.36)))
 write_wav("defeat.wav", mix(tone(0.3, 392, 6), delayed(tone(0.5, 262, 4), 0.25)))
+# Movement: two footstep variants (alternated per stride), jump grunt, landing
+write_wav("step_a.wav", footstep(0.12, 130, 0.4, scuff=0.45))
+write_wav("step_b.wav", footstep(0.12, 110, 0.35, scuff=0.55))
+write_wav("jump.wav", mix(tone(0.10, 320, 26), footstep(0.08, 150, 0.5, scuff=0.3)))
+write_wav("land.wav", footstep(0.20, 80, 0.3, scuff=0.7))

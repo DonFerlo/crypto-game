@@ -160,6 +160,9 @@ func set_character_model(m: Node3D) -> void:
 	add_child(model)
 	if _hide_from_own_camera():
 		_set_layer_recursive(model, 2)
+	_head = model.get_node_or_null("Head")
+	_leg_l = model.get_node_or_null("LegL")
+	_leg_r = model.get_node_or_null("LegR")
 	gun_mount = Node3D.new()
 	gun_mount.name = "GunMount"
 	gun_mount.position = Vector3(0.12, 0.86, -0.48)
@@ -167,6 +170,12 @@ func set_character_model(m: Node3D) -> void:
 	_refresh_gun()
 	weapons.weapon_changed.connect(func(_i: int) -> void: _refresh_gun())
 	weapons.fired.connect(_gun_kick)
+	if not _move_audio:
+		_move_audio = AudioStreamPlayer3D.new()
+		_move_audio.max_distance = 18.0
+		_move_audio.unit_size = 4.0
+		_move_audio.bus = &"SFX"
+		add_child(_move_audio)
 
 func _refresh_gun() -> void:
 	for c in gun_mount.get_children():
@@ -315,6 +324,7 @@ func _apply_movement(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 		_coyote = 0.0
 		_sliding = false
+		_play_move_sound("jump", 0.6)
 
 	var _pre_slide_fall := velocity.y
 	move_and_slide()
@@ -324,6 +334,9 @@ func _apply_movement(delta: float) -> void:
 			_on_landed()
 			# Camera landing dip — scale by pre-landing fall speed
 			_land_dip = clampf(-_pre_slide_fall * 0.012, 0.0, 0.22)
+			_land_squash = clampf(-_pre_slide_fall * 0.02, 0.0, 0.25)
+			if -_pre_slide_fall > 2.0:
+				_play_move_sound("land", clampf(-_pre_slide_fall * 0.06, 0.4, 1.0))
 		_was_airborne = false
 		_peak_fall_speed = 0.0
 	else:
@@ -389,15 +402,35 @@ func _horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 
 func _set_crouch(crouched: bool) -> void:
+	# Collider only. The visible crouch squash is folded into _animate's
+	# scale.y channel so there's a single writer (avoids the two fighting).
 	var target_h := 1.0 if crouched else 1.55
 	_capsule.height = lerpf(_capsule.height, target_h, 0.25)
 	_collider.position.y = _capsule.height * 0.5
-	if model:
-		model.scale.y = lerpf(model.scale.y, 0.72 if crouched else 1.0, 0.2)
 
 var _walk_phase := 0.0
 var _leg_l: Node3D
 var _leg_r: Node3D
+var _head: Node3D
+var _move_audio: AudioStreamPlayer3D
+var _step_phase := 0.0      # advances with the walk cycle; fires steps at PI
+var _step_toggle := false   # alternates step_a / step_b per stride
+var _land_squash := 0.0     # body y-squash from a landing, decays to 0
+var _flinch := 0.0          # hit-flinch squash pulse, decays to 0
+var _breathe := 0.0         # idle breathing phase
+
+# Plays a movement one-shot through the pooled spatial player. Local FP player
+# stays silent (its own footsteps would be camera-attached noise); bots and
+# puppet opponents are audible so you can hear them coming.
+func _play_move_sound(name: String, vol_scale := 1.0) -> void:
+	if camera or not _move_audio:
+		return  # local FP player stays silent; SFX bus volume gates the rest
+	var path := "res://audio/%s.wav" % name
+	if not ResourceLoader.exists(path):
+		return
+	_move_audio.stream = load(path)
+	_move_audio.volume_db = linear_to_db(vol_scale)
+	_move_audio.play()
 
 func _animate(delta: float) -> void:
 	if not model:
@@ -405,21 +438,57 @@ func _animate(delta: float) -> void:
 	if not _leg_l:
 		_leg_l = model.get_node_or_null("LegL")
 		_leg_r = model.get_node_or_null("LegR")
+		_head = model.get_node_or_null("Head")
 	var sp := _horizontal_speed()
 	var move_frac := clampf(sp / SPRINT_SPEED, 0.0, 1.0)
+	var grounded := is_on_floor()
+	var gliding := move_state == MoveState.GLIDING
 	_walk_phase += sp * delta * 2.6
-	# Leg swing from the hips, only while grounded and moving
+	# Leg swing from the hips. Grounded: alternating stride. Gliding: both legs
+	# trail back. Other air: tucked.
 	var swing := sin(_walk_phase) * 0.85 * move_frac
-	if not is_on_floor():
-		swing = 0.45  # legs tucked mid-air
+	var leg_l_target := swing
+	var leg_r_target := -swing
+	if gliding:
+		leg_l_target = -0.7
+		leg_r_target = -0.7
+	elif not grounded:
+		leg_l_target = 0.45
+		leg_r_target = 0.45
 	if _leg_l and _leg_r:
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, swing, 18.0 * delta)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x,
-			-swing if is_on_floor() else swing, 18.0 * delta)
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg_l_target, 18.0 * delta)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, leg_r_target, 18.0 * delta)
+	# Head tracks look_pitch so opponents' vertical aim reads (pitch is synced
+	# to puppets). Damped so it isn't rigidly glued to the camera.
+	if _head:
+		_head.rotation.x = lerpf(_head.rotation.x, look_pitch * 0.55, 12.0 * delta)
+	# Footsteps on the down-beats of the stride, only while grounded & moving
+	if grounded and move_frac > 0.15:
+		_step_phase += sp * delta * 2.6
+		if _step_phase >= PI:
+			_step_phase -= PI
+			_step_toggle = not _step_toggle
+			_play_move_sound("step_a" if _step_toggle else "step_b",
+				0.4 + 0.4 * move_frac)
+	else:
+		_step_phase = PI - 0.05  # primed so the next step fires promptly
+	# Idle breathing when near-still and grounded (also livens lobby poses)
+	_breathe += delta * 2.2
+	var idle := clampf(1.0 - move_frac * 4.0, 0.0, 1.0) if grounded else 0.0
+	# Squash channels: walk bob (up), landing + flinch (down), breathing
+	_land_squash = move_toward(_land_squash, 0.0, 1.6 * delta)
+	_flinch = move_toward(_flinch, 0.0, 3.0 * delta)
 	var bob := absf(sin(_walk_phase)) * move_frac
-	model.position.y = bob * 0.06
+	model.position.y = bob * 0.06 - _land_squash * 0.15
+	# Single scale.y writer: crouch base, then landing/flinch squash + breathing
+	var base_y := 0.72 if (intent_crouch or _sliding) else 1.0
+	var squash := base_y * (1.0 - _land_squash * 0.5 - _flinch * 0.3) \
+		+ sin(_breathe) * 0.012 * idle
+	model.scale.y = lerpf(model.scale.y, squash, 18.0 * delta)
+	# Body lean: strafe roll, forward pitch (extra forward tilt while gliding)
+	var pitch_target := intent_move.y * 0.05 + (0.35 if gliding else 0.0)
 	model.rotation.z = lerpf(model.rotation.z, -intent_move.x * 0.08, 10.0 * delta)
-	model.rotation.x = lerpf(model.rotation.x, intent_move.y * 0.05, 10.0 * delta)
+	model.rotation.x = lerpf(model.rotation.x, pitch_target, 10.0 * delta)
 
 func _update_camera_feel(delta: float) -> void:
 	var d := weapons.current_def()
@@ -481,6 +550,7 @@ func take_damage(amount: float, from: DuelPlayer, headshot := false) -> void:
 	health -= remaining
 	_consuming = ""
 	_consume_timer = 0.0
+	_flinch = 0.5  # body squash pulse so hits read on opponents
 	vitals_changed.emit()
 	damaged.emit(amount, from)
 	if health <= 0.0:

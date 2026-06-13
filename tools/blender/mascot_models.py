@@ -189,16 +189,25 @@ def build_penguin():
     box("Zipper", accent, (0.02, 0.05, 0.26), (0, 0.42, 0.74), bevel=0.008)
     text3d("SolPrint", accent, "SOL", 0.075, (0.13, 0.418, 0.62))
 
-    # Head inside the hood
-    sphere("Head", skin, 0.36, (0, 0.06, 1.04), (1.0, 0.92, 0.98))
-    sphere("FacePatch", face, 0.33, (0, 0.20, 1.01), (0.80, 0.52, 0.74))
+    # Head inside the hood — all head parts hang off a top-level "Head"
+    # empty at the neck so player.gd can pitch the head with look_pitch.
+    head_pivot = empty("Head", (0, 0.04, 0.92))
+    head_parts = [
+        sphere("Skull", skin, 0.36, (0, 0.06, 1.04), (1.0, 0.92, 0.98)),
+        sphere("FacePatch", face, 0.33, (0, 0.20, 1.01), (0.80, 0.52, 0.74)),
+    ]
     bk = cone("BeakMesh", beak, 0.08, 0.20, (0, 0.46, 0.97), rot=(-math.pi / 2, 0, 0))
     bk.scale = (1.5, 1.0, 0.65)  # wide flat triangle, not a spike
-    sphere("LensL", shades, 0.125, (-0.13, 0.345, 1.115), (1.0, 0.42, 0.85))
-    sphere("LensR", shades, 0.125, (0.13, 0.345, 1.115), (1.0, 0.42, 0.85))
-    box("Bridge", shades, (0.09, 0.035, 0.035), (0, 0.40, 1.12), bevel=0.01)
-    box("TempleL", shades, (0.025, 0.22, 0.035), (-0.27, 0.27, 1.115), bevel=0.01)
-    box("TempleR", shades, (0.025, 0.22, 0.035), (0.27, 0.27, 1.115), bevel=0.01)
+    head_parts += [
+        bk,
+        sphere("LensL", shades, 0.125, (-0.13, 0.345, 1.115), (1.0, 0.42, 0.85)),
+        sphere("LensR", shades, 0.125, (0.13, 0.345, 1.115), (1.0, 0.42, 0.85)),
+        box("Bridge", shades, (0.09, 0.035, 0.035), (0, 0.40, 1.12), bevel=0.01),
+        box("TempleL", shades, (0.025, 0.22, 0.035), (-0.27, 0.27, 1.115), bevel=0.01),
+        box("TempleR", shades, (0.025, 0.22, 0.035), (0.27, 0.27, 1.115), bevel=0.01),
+    ]
+    for hp in head_parts:
+        parent(hp, head_pivot)
 
     # Hood: sphere with the front boolean-cut open, solidified into a shell
     hood = sphere("Hood", fabric, 0.50, (0, -0.05, 1.07), (1.0, 1.02, 1.04))
@@ -215,6 +224,7 @@ def build_penguin():
     sub = hood.modifiers.new("Smooth", "SUBSURF")
     sub.levels = 2
     sub.render_levels = 2
+    parent(hood, head_pivot)  # hood is worn up: it pitches with the head
     sphere("HoodTail", fabric, 0.10, (0, -0.50, 0.95), (0.8, 1.2, 0.8))
     cyl("DrawL", face, 0.013, 0.16, (-0.10, 0.42, 0.74), rot=(0.18, 0, 0))
     cyl("DrawR", face, 0.013, 0.16, (0.10, 0.42, 0.74), rot=(0.18, 0, 0))
@@ -259,17 +269,25 @@ def build_frog():
         sphere("Bead%d" % i, gold, 0.024, (cx, cy, cz))
     box("Pendant", gold, (0.05, 0.022, 0.06), (0, 0.415, 0.665), bevel=0.008)
 
-    # Big frog head with top-mounted hooded eyes
-    sphere("Head", skin, 0.40, (0, 0.04, 1.12), (1.15, 0.95, 0.88))
-    sphere("Chin", belly, 0.30, (0, 0.26, 0.98), (1.0, 0.55, 0.55))
-    torus("MouthLine", mouth, 0.30, 0.014, (0, 0.20, 1.00))
-    sphere("NostrilL", mouth, 0.015, (-0.045, 0.425, 1.12))
-    sphere("NostrilR", mouth, 0.015, (0.045, 0.425, 1.12))
+    # Big frog head with top-mounted hooded eyes — parts hang off a top-level
+    # "Head" empty at the neck so player.gd can pitch it with look_pitch.
+    head_pivot = empty("Head", (0, 0.02, 0.90))
+    head_parts = [
+        sphere("Skull", skin, 0.40, (0, 0.04, 1.12), (1.15, 0.95, 0.88)),
+        sphere("Chin", belly, 0.30, (0, 0.26, 0.98), (1.0, 0.55, 0.55)),
+        torus("MouthLine", mouth, 0.30, 0.014, (0, 0.20, 1.00)),
+        sphere("NostrilL", mouth, 0.015, (-0.045, 0.425, 1.12)),
+        sphere("NostrilR", mouth, 0.015, (0.045, 0.425, 1.12)),
+    ]
     for s, tag in ((-1, "L"), (1, "R")):
         x = 0.165 * s
-        sphere("Lid" + tag, lid, 0.155, (x, 0.20, 1.42), (1.0, 1.0, 0.85))
-        sphere("Eye" + tag, eye, 0.135, (x, 0.23, 1.40))
-        sphere("Pupil" + tag, pupil, 0.07, (x, 0.33, 1.39))
+        head_parts += [
+            sphere("Lid" + tag, lid, 0.155, (x, 0.20, 1.42), (1.0, 1.0, 0.85)),
+            sphere("Eye" + tag, eye, 0.135, (x, 0.23, 1.40)),
+            sphere("Pupil" + tag, pupil, 0.07, (x, 0.33, 1.39)),
+        ]
+    for hp in head_parts:
+        parent(hp, head_pivot)
 
     arms(fabric, skin, hand_r=0.08)
     # Chunky 3-finger hands
