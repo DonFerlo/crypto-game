@@ -51,19 +51,43 @@ func seat(pos: Vector3) -> Vector3:
 ## Large water plane + lethal kill_y for relief maps. The terrain's sunken
 ## edges drop below the water line, so walking off the island wades into water
 ## and then past kill_y. Call after build_relief_ground.
-func build_relief_water(water_y := -5.0, kill := -9.0) -> void:
+## Water plane + lethal kill_y for relief maps. `tropic` swaps the moody dark
+## neon-night water for the bright turquoise tropical look (kept opt-in so the
+## neon maps that call this are unchanged).
+func build_relief_water(water_y := -5.0, kill := -9.0, tropic := false) -> void:
 	kill_y = kill
+	add_child(_make_water(map_size * 3.0, water_y, tropic))
+
+## Water plane. Dark neon-night by default; `tropic` makes it turquoise with a
+## low-roughness sheen, faint shallow glow, and a slowly drifting generated normal
+## so it reads as moving water (web-safe — no screen/reflection passes).
+func _make_water(span: float, y: float, tropic := false) -> MeshInstance3D:
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(map_size * 3.0, map_size * 3.0)
+	plane.size = Vector2(span, span)
 	water.mesh = plane
 	var m := mat(Color(0.04, 0.13, 0.2), 0.08, 0.0)
 	m.emission_enabled = true
 	m.emission = Color(0.02, 0.1, 0.16)
 	m.emission_energy_multiplier = 0.6
+	if tropic:
+		m.albedo_color = Color(0.08, 0.55, 0.58)
+		m.metallic = 0.15
+		m.emission = Color(0.05, 0.34, 0.36)
+		m.emission_energy_multiplier = 0.5
+		var nrm := "res://assets/textures/water_normal_normalgl.jpg"
+		if ResourceLoader.exists(nrm):
+			m.normal_enabled = true
+			m.normal_texture = load(nrm)
+			m.normal_scale = 0.7
+			m.uv1_scale = Vector3.ONE * maxf(span * 0.05, 1.0)
+			# Drift the normal; integer wrap = seamless loop on the tiling texture.
+			var tw := create_tween().set_loops()
+			tw.tween_property(m, "uv1_offset", Vector3(1, 1, 0), 22.0)
+			tw.tween_property(m, "uv1_offset", Vector3.ZERO, 0.0)
 	water.material_override = m
-	add_child(water)
-	water.position = Vector3(0, water_y, 0)
+	water.position = Vector3(0, y, 0)
+	return water
 
 ## Seeded scatter of cover that seats every piece on the relief terrain and
 ## salts in organic crags/boulders, so the open ground between districts reads
@@ -182,6 +206,96 @@ func br_atmosphere(env: Environment, p: Dictionary) -> void:
 	var fdir: Vector3 = p.get("fill_angle", Vector3(0.7, -0.35, 0.5))
 	fill.look_at_from_position(-fdir * 30.0, Vector3.ZERO, Vector3.UP)
 
+## Bright tropical-noon preset for the tropical maps: a high warm sun for short
+## crisp shadows, a blue sky with a bright pale horizon, clear air (thin warm
+## haze for aerial perspective on the big map), a cool sky-bounce fill, and
+## sparse warm pollen motes. `fog_density` scales with map extent (pass higher
+## for the 400m archipelago). Mirrors br_atmosphere's web-safe feature set.
+func tropic_atmosphere(env: Environment, fog_density := 0.0006) -> void:
+	br_atmosphere(env, {
+		"sky_top": Color(0.16, 0.42, 0.80),
+		"sky_horizon": Color(0.66, 0.84, 0.93),
+		"sky_ground": Color(0.40, 0.45, 0.40),
+		"ambient": Color(0.70, 0.82, 0.96),
+		"ambient_energy": 1.1,
+		"fog_color": Color(0.72, 0.86, 0.95),
+		"fog_density": fog_density,
+		"fog_height": -2.0,
+		"fog_height_density": 0.015,
+		"sun_color": Color(1.0, 0.96, 0.86),
+		"sun_energy": 1.5,
+		"sun_angle": Vector3(-0.35, -0.92, -0.22),   # high noon = short shadows
+		"fill_color": Color(0.58, 0.78, 1.0),
+		"fill_energy": 0.30,
+		"fill_angle": Vector3(0.5, -0.4, 0.6),
+	})
+	add_light_motes(map_size * 0.9, Color(1.0, 0.92, 0.70), 150, 24.0)
+
+# ---------------------------------------------------------------------------
+# Tropical building kit (shared by Tropic Atoll + the archipelago's Coastal
+# Town). Code-built per the art direction (only organics/hero shapes are GLB):
+# tropic_wood walls + a tinted tiled gable roof + a furnished "hut" interior.
+# ---------------------------------------------------------------------------
+
+## Gable roof: two tiled slopes meeting at a ridge, eave overhang, ridge beam,
+## and gable-end infill. `eave` is the wall-top center; slopes tilt across local
+## X (so the ridge runs along local Z / depth).
+func gable_roof(eave: Vector3, w: float, d: float, yaw: float, roof_mat: Material,
+		beam_mat: Material, gable_mat: Material, pitch := 0.55) -> void:
+	var rise := pitch * w * 0.5
+	var slope := sqrt((w * 0.5) * (w * 0.5) + rise * rise)
+	var angle := atan2(rise, w * 0.5)
+	var ovh := 0.6
+	# Solid roof slabs so players/shots don't phase through the roof (a deco roof
+	# reads fine from outside but is a bug the moment anyone gets on top of it).
+	for s in [-1.0, 1.0]:
+		var slab := solid_box(Vector3(slope + ovh, 0.16, d + ovh * 2.0), Vector3.ZERO, roof_mat)
+		slab.position = eave + Vector3(s * w * 0.25, rise * 0.5, 0).rotated(Vector3.UP, yaw)
+		# Inner (ridge) edge high, outer (eave) edge low -> a peaked gable.
+		slab.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -s * angle)
+	deco_box(Vector3(0.28, 0.28, d + ovh * 2.0),
+		eave + Vector3(0, rise + 0.05, 0).rotated(Vector3.UP, yaw), beam_mat, yaw)
+	# Solid gable-end triangles (close the interior ceiling, block the eave gap).
+	for s in [-1.0, 1.0]:
+		solid_box(Vector3(w * 0.5, rise, 0.12),
+			eave + Vector3(0, rise * 0.5, s * d * 0.5).rotated(Vector3.UP, yaw), gable_mat, yaw)
+
+## A complete tropical hut: corner posts, tropic_wood walls with a front + back
+## doorway and shuttered side windows, a `roof_tint`-tinted tiled gable roof, and
+## (if `enterable`) a furnished interior. `yaw` faces the front doorway.
+func tropic_hut(c: Vector3, size: Vector3, yaw: float, wall_mat: Material,
+		roof_tint: Color, enterable := true, style := "hut") -> void:
+	var w := size.x
+	var wall_h := size.y
+	var d := size.z
+	var roof := pbr_mat("roof_tile", 0.5, roof_tint, 0.65)
+	var post := mat(roof_tint.darkened(0.6), 0.7)
+	var shutter := mat(Color(0.15, 0.12, 0.09), 0.7)
+	var th := 0.3
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			deco_box(Vector3(0.32, wall_h + 0.2, 0.32),
+				c + Vector3(cx * w * 0.5, wall_h * 0.5, cz * d * 0.5).rotated(Vector3.UP, yaw),
+				post, yaw)
+	for face in [[d * 0.5, 2.4], [-d * 0.5, 2.2]]:
+		var zoff: float = face[0]
+		var door: float = face[1]
+		var stub := (w - door) * 0.5
+		for side in [-1.0, 1.0]:
+			solid_box(Vector3(stub, wall_h, th),
+				c + Vector3(side * (door + stub) * 0.5, wall_h * 0.5, zoff).rotated(Vector3.UP, yaw),
+				wall_mat, yaw)
+		deco_box(Vector3(door, 0.5, th + 0.05),
+			c + Vector3(0, wall_h - 0.25, zoff).rotated(Vector3.UP, yaw), post, yaw)
+	for side in [-1.0, 1.0]:
+		panel_wall(Vector3(th, wall_h, d), c + Vector3(side * w * 0.5, wall_h * 0.5, 0)
+			.rotated(Vector3.UP, yaw), wall_mat, post, yaw)
+		deco_box(Vector3(th + 0.06, 1.0, 1.6),
+			c + Vector3(side * w * 0.5, wall_h * 0.6, 0).rotated(Vector3.UP, yaw), shutter, yaw)
+	gable_roof(c + Vector3(0, wall_h, 0), w, d, yaw, roof, post, wall_mat)
+	if enterable:
+		interior_pass(c, Vector3(w - 0.6, wall_h, d - 0.6), yaw, style)
+
 ## Slow-drifting glowing motes filling the air over the playfield — gives the
 ## atmosphere substance and catches the map's accent color. One cheap
 ## GPUParticles field (a couple hundred additive billboards), web-safe.
@@ -223,17 +337,7 @@ func add_light_motes(area: float, color: Color, count := 200, ceiling := 26.0) -
 ## water below ground level; kill_y makes it lethal (grace warning is BR-2).
 func build_water_boundary() -> void:
 	kill_y = -1.5
-	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(map_size * 2.5, map_size * 2.5)
-	water.mesh = plane
-	var m := mat(Color(0.04, 0.13, 0.2), 0.08, 0.0)
-	m.emission_enabled = true
-	m.emission = Color(0.02, 0.1, 0.16)
-	m.emission_energy_multiplier = 0.6
-	water.material_override = m
-	add_child(water)
-	water.position = Vector3(0, -2.0, 0)
+	add_child(_make_water(map_size * 2.5, -2.0))
 
 func add_loot_spawn(pos: Vector3) -> void:
 	loot_spawn_points.append(pos)

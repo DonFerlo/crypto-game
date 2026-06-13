@@ -37,6 +37,10 @@ static func by_variant(variant: String) -> BrConfig:
 	return BrConfig.full() if variant == "full" else BrConfig.mini()
 
 ## The map each variant plays on. Maps are class-built, so client and server
-## agree on geometry by construction.
+## agree on geometry by construction. Defaults to the tropical maps (Tropic Atoll
+## mini / Duelverse Archipelago full); set DUELVERSE_BR_MAP=neon to play the
+## original neon-night maps (kept for tests/dev).
 func make_map() -> BrMapKit:
-	return DuelverseIsland.new() if max_players > 8 else NeonBasin.new()
+	if str(OS.get_environment("DUELVERSE_BR_MAP")) == "neon":
+		return DuelverseIsland.new() if max_players > 8 else NeonBasin.new()
+	return DuelverseArchipelago.new() if max_players > 8 else TropicAtoll.new()

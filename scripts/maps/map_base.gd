@@ -708,11 +708,17 @@ func interior_pass(center: Vector3, size: Vector3, yaw := 0.0,
 			floor_m = pbr_mat("metalplates006", 0.4, Color(0.5, 0.5, 0.52), 0.85, 0.4)
 		"outpost":
 			floor_m = pbr_mat("concrete034", 0.4, Color(0.55, 0.58, 0.62))
+		"hut":
+			floor_m = pbr_mat("tropic_wood", 0.4, Color(0.72, 0.56, 0.38), 0.85)
 		_:
 			floor_m = pbr_mat("planks021", 0.45, Color(0.6, 0.52, 0.42), 0.9)
 	deco_box(Vector3(size.x - 0.3, 0.05, size.z - 0.3),
 		center + Vector3(0, 0.05, 0), floor_m, yaw)
-	var lc := Color(1.0, 0.92, 0.78) if style == "shop" else Color(0.85, 0.92, 1.0)
+	var lc := Color(0.85, 0.92, 1.0)
+	if style == "shop":
+		lc = Color(1.0, 0.92, 0.78)
+	elif style == "hut":
+		lc = Color(1.0, 0.84, 0.58)  # warm lantern
 	interior_light(center + Vector3(0, size.y - 0.15, size.z * 0.3)
 		.rotated(Vector3.UP, yaw), lc)
 	interior_light(center + Vector3(0, size.y - 0.15, -size.z * 0.2)
@@ -734,6 +740,12 @@ func interior_pass(center: Vector3, size: Vector3, yaw := 0.0,
 				.rotated(Vector3.UP, yaw), yaw, 3)
 			table_set(center + Vector3(size.x * 0.28, 0, size.z * 0.3)
 				.rotated(Vector3.UP, yaw), yaw + 0.4)
+		"hut":
+			# Woven-mat market feel: low pallet stash + a work table, no metal lockers.
+			pallet_stack(center + Vector3(-size.x * 0.28, 0, -size.z * 0.5 + 0.5)
+				.rotated(Vector3.UP, yaw), yaw + 0.2)
+			table_set(center + Vector3(size.x * 0.28, 0, size.z * 0.3)
+				.rotated(Vector3.UP, yaw), yaw + 0.5)
 		_:
 			shelf_unit(center + Vector3(-size.x * 0.1, 0, -size.z * 0.5 + 0.35)
 				.rotated(Vector3.UP, yaw), yaw, minf(3.4, size.x * 0.4))
@@ -741,11 +753,13 @@ func interior_pass(center: Vector3, size: Vector3, yaw := 0.0,
 				.rotated(Vector3.UP, yaw), yaw + 0.5)
 
 ## Instantiates a Blender-authored organic prop (assets/models/props/*.glb:
-## palm, crag_a/b, boulder_a/b). Deco only — gameplay collision stays on the
-## simple primitives. `override` re-skins every surface, so the shared crag
-## geometry can wear each biome's triplanar PBR (basalt, ice, ...).
+## palm, crag_a/b, boulder_a/b). Deco only by default — gameplay collision stays
+## on the simple primitives. `override` re-skins every surface, so the shared crag
+## geometry can wear each biome's triplanar PBR (basalt, ice, ...). Pass
+## `solid = true` for hero props that must block movement AND shots (the temple
+## roof, totem) — adds a trimesh static collider on layer 1 from the mesh itself.
 func glb_prop(id: String, pos: Vector3, scale_v := 1.0, yaw := 0.0,
-		override: Material = null) -> Node3D:
+		override: Material = null, solid := false) -> Node3D:
 	var path := "res://assets/models/props/%s.glb" % id
 	if not ResourceLoader.exists(path):
 		push_warning("missing prop glb: " + path)
@@ -755,9 +769,13 @@ func glb_prop(id: String, pos: Vector3, scale_v := 1.0, yaw := 0.0,
 	node.position = pos
 	node.rotation.y = yaw
 	node.scale = Vector3.ONE * scale_v
-	if override:
-		for mi in node.find_children("*", "MeshInstance3D"):
+	for mi in node.find_children("*", "MeshInstance3D"):
+		if override:
 			(mi as MeshInstance3D).material_override = override
+		if solid:
+			# Exact mesh collision so the cone/idol is solid as drawn (small hero
+			# prop, not terrain — the web/server trimesh caveat is about ground).
+			(mi as MeshInstance3D).create_trimesh_collision()
 	return node
 
 ## Antenna mast with cross-arms and a blinking beacon (deco only).

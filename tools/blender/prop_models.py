@@ -43,6 +43,24 @@ def mat(name, color, rough=0.8, metal=0.0):
     return m
 
 
+def emissive_mat(name, color, strength=2.5, rough=0.3):
+    """Self-lit material (authored final, not runtime-tinted): glTF exports the
+    emission so Godot shows it glowing. Used for the totem crystal core."""
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Roughness"].default_value = rough
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
+    if "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = strength
+    return m
+
+
 def _finish(material, name, smooth=True):
     obj = bpy.context.active_object
     obj.name = name
@@ -80,8 +98,8 @@ def build_crag(variant: int):
     crag = _finish(rock, "Crag", smooth=False)
     sub = crag.modifiers.new("Sub", "SUBSURF")
     sub.subdivision_type = "SIMPLE"
-    sub.levels = 3
-    sub.render_levels = 3
+    sub.levels = 2   # was 3; level 2 keeps the jagged read at ~1/4 the tris
+    sub.render_levels = 2
     displace(crag, 0.34 if variant == 0 else 0.45, 0.28 if variant == 0 else 0.18)
     # Slight asymmetry so instances don't tile visibly
     crag.scale = (1.0, 0.82, 1.0) if variant == 0 else (0.88, 1.05, 1.0)
@@ -91,7 +109,7 @@ def build_crag(variant: int):
 def build_boulder(variant: int):
     """Irregular boulder, ~1.0 across, origin at base."""
     rock = mat("Rock", (0.42, 0.40, 0.38), rough=0.95)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=0.5,
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.5,
         location=(0, 0, 0.42))
     b = _finish(rock, "Boulder", smooth=False)
     displace(b, 0.34 if variant == 0 else 0.26, 0.30 if variant == 0 else 0.45)
@@ -147,6 +165,148 @@ def build_palm(_variant=0):
         _finish(nut_m, "Coconut", smooth=True)
 
 
+# --- tropical foliage ---------------------------------------------------------
+
+def _canopy(material, blobs):
+    """Cluster of noise-displaced ico-spheres = a broadleaf/blossom crown."""
+    for x, y, z, r in blobs:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x, y, z))
+        b = _finish(material, "Canopy", smooth=True)
+        displace(b, r * 0.28, 0.5)
+        b.scale = (1.0, 1.0, 0.85)
+
+
+def build_jungle_tree(_variant=0):
+    """Broadleaf tree ~4.6u: tapered trunk + lumpy green canopy."""
+    trunk_m = mat("TreeTrunk", (0.33, 0.23, 0.14), rough=0.9)
+    leaf_m = mat("Leaf", (0.11, 0.38, 0.14), rough=0.7)
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.24, radius2=0.13,
+        depth=4.0, location=(0, 0, 2.0))
+    trunk = _finish(trunk_m, "Trunk", smooth=True)
+    displace(trunk, 0.04, 0.5)
+    _canopy(leaf_m, [(0, 0, 4.4, 1.4), (0.7, 0.25, 3.9, 1.0),
+        (-0.6, 0.35, 4.0, 1.05), (0.15, -0.6, 4.05, 0.95), (-0.2, -0.3, 4.7, 0.8)])
+
+
+def build_blossom_tree(_variant=0):
+    """Festival pink-blossom tree ~4.0u (BR concept hub centerpiece)."""
+    trunk_m = mat("BlossomTrunk", (0.30, 0.22, 0.17), rough=0.9)
+    bloom_m = mat("Blossom", (0.95, 0.55, 0.74), rough=0.6)
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.20, radius2=0.11,
+        depth=3.2, location=(0, 0, 1.6))
+    _finish(trunk_m, "Trunk", smooth=True)
+    _canopy(bloom_m, [(0, 0, 3.5, 1.3), (0.8, 0.1, 3.2, 0.95), (-0.7, 0.4, 3.3, 1.0),
+        (0.2, -0.7, 3.25, 0.9), (-0.3, -0.4, 3.8, 0.75), (0.5, 0.5, 3.7, 0.7)])
+
+
+def build_fern_bush(_variant=0):
+    """Low fern/banana clump ~0.9u: radiating flattened blades."""
+    leaf_m = mat("Fern", (0.17, 0.44, 0.16), rough=0.7)
+    for i in range(10):
+        ang = i * 2 * math.pi / 10.0 + (0.3 if i % 2 else 0.0)
+        droop = 0.5 + 0.12 * (i % 3)
+        length = 0.95 - 0.12 * (i % 2)
+        direction = Vector((math.cos(ang), math.sin(ang),
+            math.sin(droop))).normalized()
+        center = direction * (length * 0.45) + Vector((0, 0, 0.18))
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.13, radius2=0.006,
+            depth=length, location=center)
+        f = _finish(leaf_m, "Frond", smooth=True)
+        f.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+        f.scale = (1.0, 0.12, 1.0)
+        b = f.modifiers.new("Bend", "SIMPLE_DEFORM")
+        b.deform_method = "BEND"
+        b.deform_axis = "Y"
+        b.angle = math.radians(52)
+
+
+def build_bamboo(_variant=0):
+    """Clustered bamboo stalks ~4u with node collars."""
+    stalk_m = mat("Bamboo", (0.46, 0.55, 0.22), rough=0.55)
+    offs = [(0, 0, 4.2), (0.22, 0.12, 3.6), (-0.18, 0.2, 3.9),
+        (0.1, -0.22, 4.4), (-0.24, -0.1, 3.3)]
+    for x, y, h in offs:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.06,
+            depth=h, location=(x, y, h / 2.0))
+        _finish(stalk_m, "Stalk", smooth=True)
+        n = 1
+        while n * 0.8 < h:
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.065, minor_radius=0.016,
+                major_segments=10, minor_segments=6, location=(x, y, n * 0.8))
+            _finish(stalk_m, "Node", smooth=True)
+            n += 1
+
+
+# --- shore props --------------------------------------------------------------
+
+def build_driftwood(_variant=0):
+    """Beached log ~2.2u long lying on the sand (low cover / shore dressing)."""
+    wood = mat("Driftwood", (0.56, 0.5, 0.42), rough=0.88)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.22, depth=2.2,
+        location=(0, 0, 0.2))
+    log = _finish(wood, "Log", smooth=True)
+    log.rotation_euler = (0, math.radians(90), 0)  # lay along X
+    displace(log, 0.05, 0.4)
+
+
+def build_dock_post(_variant=0):
+    """Mooring piling ~2u for piers and stilt huts."""
+    wood = mat("Piling", (0.4, 0.3, 0.2), rough=0.9)
+    cap = mat("PilingCap", (0.32, 0.24, 0.16), rough=0.85)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.16, depth=2.0,
+        location=(0, 0, 1.0))
+    p = _finish(wood, "Piling", smooth=True)
+    displace(p, 0.02, 0.5)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.19, depth=0.12,
+        location=(0, 0, 2.0))
+    _finish(cap, "Cap", smooth=True)
+
+
+# --- temple landmark ----------------------------------------------------------
+
+def build_temple_roof(_variant=0):
+    """Two-tier hipped octagonal terracotta roof (origin at eaves, ~1u radius;
+    the map scales it onto the temple walls). Flat-shaded for crisp facets."""
+    tile = mat("Terracotta", (0.78, 0.34, 0.17), rough=0.7)
+    ridge = mat("RoofRidge", (0.5, 0.22, 0.12), rough=0.75)
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=1.05, radius2=0.62,
+        depth=0.42, location=(0, 0, 0.21))
+    _finish(tile, "RoofLower", smooth=False)
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.66, radius2=0.0,
+        depth=0.5, location=(0, 0, 0.66))
+    _finish(tile, "RoofUpper", smooth=False)
+    # ring beam where the tiers meet + a finial spike
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.62, minor_radius=0.05,
+        major_segments=8, minor_segments=6, location=(0, 0, 0.42))
+    _finish(ridge, "Ridge", smooth=True)
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.09, radius2=0.0,
+        depth=0.3, location=(0, 0, 1.05))
+    _finish(ridge, "Finial", smooth=True)
+
+
+def build_totem_crystal(_variant=0):
+    """Glowing faceted idol-crystal ~2u: dark carved base + emissive blue gem.
+    Authored final (NOT runtime-tinted) — place it WITHOUT a glb_prop override
+    so the emission survives."""
+    stone = mat("IdolStone", (0.18, 0.19, 0.22), rough=0.85)
+    core = emissive_mat("Cell", (0.28, 0.72, 1.0), strength=3.0, rough=0.2)
+    # Carved pedestal idol base
+    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.42, depth=0.5,
+        location=(0, 0, 0.25))
+    _finish(stone, "IdolBase", smooth=False)
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.34, radius2=0.22,
+        depth=0.55, location=(0, 0, 0.72))
+    _finish(stone, "IdolBody", smooth=False)
+    # Floating bipyramid crystal: two hexagonal cones base-to-base
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.32, radius2=0.0,
+        depth=0.85, location=(0, 0, 1.95))
+    _finish(core, "Crystal", smooth=False)
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.32, radius2=0.0,
+        depth=0.6, location=(0, 0, 1.22))
+    low = _finish(core, "CrystalLow", smooth=False)
+    low.rotation_euler = (math.radians(180), 0, 0)
+
+
 # --- export + previews ----------------------------------------------------------
 
 def export_glb(name):
@@ -194,6 +354,14 @@ PROPS = (
     ("boulder_a", build_boulder, 0, 1.4, 0.7),
     ("boulder_b", build_boulder, 1, 1.4, 0.7),
     ("palm", build_palm, 0, 6.5, 4.5),
+    ("jungle_tree", build_jungle_tree, 0, 7.0, 4.5),
+    ("blossom_tree", build_blossom_tree, 0, 6.0, 4.0),
+    ("fern_bush", build_fern_bush, 0, 1.4, 0.7),
+    ("bamboo", build_bamboo, 0, 6.0, 4.0),
+    ("driftwood", build_driftwood, 0, 2.4, 0.6),
+    ("dock_post", build_dock_post, 0, 3.0, 1.6),
+    ("temple_roof", build_temple_roof, 0, 2.6, 1.0),
+    ("totem_crystal", build_totem_crystal, 0, 3.4, 1.6),
 )
 
 
