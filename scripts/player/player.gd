@@ -179,6 +179,11 @@ func _refresh_gun() -> void:
 		_set_layer_recursive(g, 2)
 
 func _gun_kick() -> void:
+	# Third-person body kick is puppet/remote-only. The local FP player has a
+	# camera (so `camera` is truthy here) and its body is hidden on layer 2 —
+	# its visible recoil comes from the viewmodel, so skip this. Bots and
+	# PUPPET opponents have no camera and DO animate, since other clients see
+	# them. Do not invert this guard: `not camera` would freeze remote kicks.
 	if not gun_mount or camera:
 		return
 	gun_mount.position.z = -0.40
