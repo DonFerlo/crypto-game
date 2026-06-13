@@ -118,6 +118,15 @@ write_wav("defeat.wav", mix(tone(0.3, 392, 6), delayed(tone(0.5, 262, 4), 0.25))
 # Movement: two footstep variants (alternated per stride), jump grunt, landing
 write_wav("step_a.wav", footstep(0.12, 130, 0.4, scuff=0.45))
 write_wav("step_b.wav", footstep(0.12, 110, 0.35, scuff=0.55))
+# Surface variants (player picks by arena.footstep_surface; falls back to step_*)
+# Metal: brighter, ringing — less lowpass + a faint high tone
+write_wav("step_metal_a.wav", mix(footstep(0.12, 160, 0.7, scuff=0.3),
+                                  [s * 0.25 for s in tone(0.08, 2400, 30)]))
+write_wav("step_metal_b.wav", mix(footstep(0.12, 150, 0.65, scuff=0.35),
+                                  [s * 0.2 for s in tone(0.07, 2000, 32)]))
+# Snow: muffled, soft — heavy lowpass, more scuff, lower body
+write_wav("step_snow_a.wav", [s * 0.8 for s in footstep(0.14, 90, 0.22, scuff=0.7)])
+write_wav("step_snow_b.wav", [s * 0.8 for s in footstep(0.14, 80, 0.2, scuff=0.8)])
 write_wav("jump.wav", mix(tone(0.10, 320, 26), footstep(0.08, 150, 0.5, scuff=0.3)))
 write_wav("land.wav", footstep(0.20, 80, 0.3, scuff=0.7))
 # Pickups: rising two-note chime; overdrive gets a bigger triad

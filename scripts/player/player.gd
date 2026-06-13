@@ -425,12 +425,14 @@ var _breathe := 0.0         # idle breathing phase
 # Plays a movement one-shot through the pooled spatial player. Local FP player
 # stays silent (its own footsteps would be camera-attached noise); bots and
 # puppet opponents are audible so you can hear them coming.
-func _play_move_sound(name: String, vol_scale := 1.0) -> void:
+func _play_move_sound(name: String, vol_scale := 1.0, fallback := "") -> void:
 	if camera or not _move_audio:
 		return  # local FP player stays silent; SFX bus volume gates the rest
 	var path := "res://audio/%s.wav" % name
 	if not ResourceLoader.exists(path):
-		return
+		if fallback.is_empty() or not ResourceLoader.exists("res://audio/%s.wav" % fallback):
+			return
+		path = "res://audio/%s.wav" % fallback
 	_move_audio.stream = load(path)
 	_move_audio.volume_db = linear_to_db(vol_scale)
 	_move_audio.play()
@@ -471,8 +473,10 @@ func _animate(delta: float) -> void:
 		if _step_phase >= PI:
 			_step_phase -= PI
 			_step_toggle = not _step_toggle
-			_play_move_sound("step_a" if _step_toggle else "step_b",
-				0.4 + 0.4 * move_frac)
+			var ab := "a" if _step_toggle else "b"
+			var surf: String = arena.footstep_surface if arena else ""
+			var name := "step_%s_%s" % [surf, ab] if not surf.is_empty() else "step_" + ab
+			_play_move_sound(name, 0.4 + 0.4 * move_frac, "step_" + ab)
 	else:
 		_step_phase = PI - 0.05  # primed so the next step fires promptly
 	# Idle breathing when near-still and grounded (also livens lobby poses)

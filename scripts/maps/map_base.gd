@@ -7,6 +7,9 @@ var spawn_points: Array[Transform3D] = []
 var waypoints: Array[Vector3] = []
 var pickups: Array[Pickup] = []
 var kill_y := -25.0  # falling below this = death
+## Dominant floor surface for footstep audio: "" (generic), "metal", "snow".
+## Player picks step_<surface>_a/b, falling back to step_a/b.
+var footstep_surface := ""
 
 ## Factory shared by offline MatchManager and the dedicated server.
 ## Uses load() so the base class has no compile-time dependency on subclasses.

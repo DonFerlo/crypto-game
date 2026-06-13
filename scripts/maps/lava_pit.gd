@@ -46,6 +46,7 @@ func _environment() -> void:
 	env.fog_density = 0.005
 	setup_environment(env, Color(1.0, 0.68, 0.42), 1.15, Vector3(-0.4, -0.8, -0.3))
 	add_ambience("amb_rumble", -11.0)  # magma under the deck
+	footstep_surface = "metal"  # catwalks/rig
 	# Hot glow from below
 	var lava_light := OmniLight3D.new()
 	lava_light.light_color = LAVA_ORANGE

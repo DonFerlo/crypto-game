@@ -48,6 +48,7 @@ func _environment() -> void:
 	env.ambient_light_energy = 1.8
 	setup_environment(env, Color(1.0, 0.96, 0.88), 1.6, Vector3(-0.7, -0.8, -0.3))
 	add_ambience("amb_wind", -13.0)  # open sky
+	footstep_surface = "metal"  # plated deck
 
 func _platform() -> void:
 	# Hex-ish main deck out of rotated slabs, with panel seams and rim paint
