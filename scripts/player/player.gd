@@ -33,6 +33,7 @@ const FALL_MAX_DAMAGE := 70.0
 # Skydive/glide drop-in (BR). Glide auto-deploys near the ground; its fall
 # speed sits under FALL_MIN_SPEED so glide landings never damage.
 const DROP_AIR_SPEED := 12.0
+const DROP_AIR_ACCEL := 30.0
 const DROP_MAX_FALL := 38.0
 const GLIDE_FALL_SPEED := 5.0
 const GLIDE_AIR_SPEED := 10.0
@@ -320,15 +321,14 @@ func _apply_drop_movement(delta: float) -> void:
 	if not gliding and (intent_jump or _height_above_ground() <= GLIDE_DEPLOY_HEIGHT):
 		move_state = MoveState.GLIDING
 		gliding = true
+		velocity.y = maxf(velocity.y, -GLIDE_FALL_SPEED)  # chute jerk: instant brake
 	intent_jump = false
 	var max_fall := GLIDE_FALL_SPEED if gliding else DROP_MAX_FALL
 	var air_speed := GLIDE_AIR_SPEED if gliding else DROP_AIR_SPEED
-	# Vertical: fall toward the cap (glide brakes hard, freefall accelerates)
-	var rate := GRAVITY * (3.0 if gliding and velocity.y < -max_fall else 1.0)
-	velocity.y = move_toward(velocity.y, -max_fall, rate * delta)
+	velocity.y = move_toward(velocity.y, -max_fall, GRAVITY * delta)
 	var target := _wish_dir() * air_speed
-	velocity.x = move_toward(velocity.x, target.x, AIR_ACCEL * delta)
-	velocity.z = move_toward(velocity.z, target.z, AIR_ACCEL * delta)
+	velocity.x = move_toward(velocity.x, target.x, DROP_AIR_ACCEL * delta)
+	velocity.z = move_toward(velocity.z, target.z, DROP_AIR_ACCEL * delta)
 	move_and_slide()
 	if is_on_floor():
 		move_state = MoveState.NORMAL

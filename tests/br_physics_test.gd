@@ -73,5 +73,40 @@ func _test_fall_damage() -> void:
 	p.queue_free()
 
 func _test_drop_glide() -> void:
-	# Filled in by Task 2 (drop/glide states).
-	pass
+	var p := _make_player()
+	p.fall_damage_enabled = true
+	p.health = p.max_health
+	p.shield = 0.0
+	p.start_drop(Vector3(0, 150, 0))
+	_check("start_drop -> DROPPING", p.move_state == DuelPlayer.MoveState.DROPPING)
+	var saw_glide := false
+	var glide_fall_ok := true
+	var deploy_height := -1.0
+	for i in 60 * 60:
+		await get_tree().physics_frame
+		if p.move_state == DuelPlayer.MoveState.GLIDING:
+			if not saw_glide:
+				deploy_height = p.global_position.y
+			saw_glide = true
+			if -p.velocity.y > DuelPlayer.GLIDE_FALL_SPEED + 1.0:
+				glide_fall_ok = false
+		if p.move_state == DuelPlayer.MoveState.NORMAL and p.is_on_floor():
+			break
+	_check("glide deployed", saw_glide)
+	_check("deployed near 30m (at %.1f)" % deploy_height,
+		deploy_height > 20.0 and deploy_height < 40.0)
+	_check("glide descent clamped", glide_fall_ok)
+	_check("landed back to NORMAL", p.move_state == DuelPlayer.MoveState.NORMAL)
+	_check("no damage from glide landing", p.health == p.max_health)
+	# Steering: drop again, hold forward, expect horizontal travel
+	p.look_yaw = 0.0
+	p.start_drop(Vector3(0, 120, 0))
+	p.intent_move = Vector2(0, -1)  # forward
+	var start_z := p.global_position.z
+	for i in 90:
+		await get_tree().physics_frame
+	_check("freefall steerable", absf(p.global_position.z - start_z) > 5.0)
+	p.intent_move = Vector2.ZERO
+	# Weapons locked while airborne
+	_check("weapons locked in drop", not p.weapons.try_fire())
+	p.queue_free()
