@@ -15,19 +15,21 @@ unchanged — this is a materials/lighting/set-dressing pass only.
 
 ### 1. Shared prop kit — `tools/blender/prop_models.py`
 
-Same pipeline as `weapon_models.py`: profile-driven, bevelled, smooth-shaded
-GLBs exported to `assets/models/props/<id>.glb`, preview renders to
-`/tmp/dv_prop_<id>.png`. Kit (YAGNI — only what the map passes below need):
+Same pipeline as `weapon_models.py`: GLBs exported to
+`assets/models/props/<id>.glb`, preview renders to `/tmp/dv_prop_<id>.png`.
+Scoped during implementation to the organic shapes primitives can't fake
+(MapBase's construction kit already covers antennas, barrels, crates, etc.):
 
-- `palm` — trunk with curve + taper, frond crown (replaces Solar cone-stacks).
-- `boulder_a`, `boulder_b`, `boulder_c` — displaced icospheres, irregular
-  silhouettes (replace Lava plain cones; reusable on Icy).
-- `antenna` — lattice mast with dishes/emissive beacon (Sky + Icy landmark).
-- `barrel` — ribbed drum with welded rim seams (Icy/Neon dressing).
+- `palm` — leaning segmented trunk with collar rings, drooping bent fronds,
+  coconuts (replaces Solar cone-stacks).
+- `crag_a`, `crag_b` — noise-displaced jagged spires, 1.0 unit tall so maps
+  scale them (replace Lava and Icy horizon cones).
+- `boulder_a`, `boulder_b` — displaced faceted icospheres (rim dressing).
 
-Loader: `PropFactory` (`scripts/maps/prop_factory.gd`), mirrors
-`CharacterFactory._model`: loads the glb, returns null if missing — maps must
-not ship primitive fallbacks for these.
+Loader: `MapBase.glb_prop(id, pos, scale, yaw, override)` — deco-only, warns
+and returns null when the glb is missing (no primitive fallback). The
+`override` material lets the shared crag geometry wear each biome's triplanar
+PBR (basalt on Lava, ice on Icy).
 
 ### 2. Per-map passes (worst-first order)
 
@@ -36,19 +38,23 @@ the PBR sets in `assets/textures/` (triplanar where UVs are absent), add the
 four spec layers (material, macro shape, surface detail, purpose cues), tune
 environment/lighting. Collision shapes and layout coordinates do not move.
 
-- **Lava Pit**: `rock035` basalt ground, GLB boulders for the cone "rocks",
-  emissive fissure strips in the floor, `metalplates006` catwalk/platform
-  trims, warning lights at edges, fog/sky tuned from flat red void to a
-  readable forge-site palette.
-- **Sky Platform**: fix near-black rendering (sky/ambient energy), warning
-  paint on platform edges, glass rails, support struts under bridges,
-  antenna GLB as hero landmark.
-- **Solar Courtyard**: GLB palms, `fabric030` awnings over the stalls,
-  fountain/planter detail on the existing courtyard pieces.
-- **Icy Outpost**: snowdrift wedges along walls, antenna GLB landmark,
-  ice-buildup trims, boulder variants as snow-covered rocks.
-- **Neon City**: lightest — material variation on building slabs, awnings,
-  one or two extra holo signs.
+Implementation note: overview/eye-level inspection (`tests/map_shot.tscn`)
+showed the maps were already heavily dressed — the old spawn-camera
+screenshots had exaggerated the problems. The pass therefore narrowed to the
+genuine offenders:
+
+- **Lava Pit**: smooth-cone horizon crags → jagged crag GLBs in charred
+  basalt PBR; boulder piles on the arena rim; environment retuned for value
+  range (near-black smoke sky, brighter warm sun 1.15, fog density halved)
+  so the basalt reads instead of drowning in uniform mid-red.
+- **Icy Outpost**: smooth-cone glacier spires → crag GLBs wearing the ice
+  PBR materials.
+- **Solar Courtyard**: cone-stack palms → palm GLBs (trunk collision and
+  stone planters kept).
+- **Sky Platform**: inspection showed it was already solid — only ambient
+  (1.5→1.8) and sun (1.3→1.6) raised; the "near-black" original screenshot
+  was the spawn camera against a pylon.
+- **Neon City**: inspection showed no changes needed.
 
 ### 3. Verification (per map, before moving to the next)
 

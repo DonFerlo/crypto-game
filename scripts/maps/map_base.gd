@@ -574,6 +574,26 @@ func vent_prop(pos: Vector3, yaw: float, w := 1.2, h := 0.9) -> void:
 			pos + Vector3(0, -h * 0.5 + (i + 0.8) * h / 5.0, -0.06).rotated(Vector3.UP, yaw),
 			slat, yaw)
 
+## Instantiates a Blender-authored organic prop (assets/models/props/*.glb:
+## palm, crag_a/b, boulder_a/b). Deco only — gameplay collision stays on the
+## simple primitives. `override` re-skins every surface, so the shared crag
+## geometry can wear each biome's triplanar PBR (basalt, ice, ...).
+func glb_prop(id: String, pos: Vector3, scale_v := 1.0, yaw := 0.0,
+		override: Material = null) -> Node3D:
+	var path := "res://assets/models/props/%s.glb" % id
+	if not ResourceLoader.exists(path):
+		push_warning("missing prop glb: " + path)
+		return null
+	var node: Node3D = (load(path) as PackedScene).instantiate()
+	add_child(node)
+	node.position = pos
+	node.rotation.y = yaw
+	node.scale = Vector3.ONE * scale_v
+	if override:
+		for mi in node.find_children("*", "MeshInstance3D"):
+			(mi as MeshInstance3D).material_override = override
+	return node
+
 ## Antenna mast with cross-arms and a blinking beacon (deco only).
 func antenna_prop(pos: Vector3, height: float, beacon_color := Color(1.0, 0.25, 0.2)) -> void:
 	var steel := mat(Color(0.32, 0.34, 0.38), 0.5, 0.7)

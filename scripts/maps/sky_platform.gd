@@ -45,8 +45,8 @@ func _environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.5
-	setup_environment(env, Color(1.0, 0.96, 0.88), 1.3, Vector3(-0.7, -0.8, -0.3))
+	env.ambient_light_energy = 1.8
+	setup_environment(env, Color(1.0, 0.96, 0.88), 1.6, Vector3(-0.7, -0.8, -0.3))
 
 func _platform() -> void:
 	# Hex-ish main deck out of rotated slabs, with panel seams and rim paint

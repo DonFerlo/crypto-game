@@ -284,30 +284,24 @@ func _market_stalls() -> void:
 			Color(0.9, 0.8, 0.65))
 
 func _palms() -> void:
-	var trunk := bumpy_mat(Color(0.45, 0.33, 0.2), 0.9, 0.0, 0.7, 3.0)
-	var frond := mat(Color(0.2, 0.5, 0.2), 0.8)
+	# Blender-authored palms (sculpted trunk lean + drooping fronds); a simple
+	# trunk cylinder keeps the collision the old primitive palm had.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
 	for p in [Vector3(-14, 0, -18), Vector3(14, 0, 18), Vector3(-18, 0, 14),
 			Vector3(18, 0, -14), Vector3(6, 0, -20), Vector3(-6, 0, 20)]:
-		var h := randf_range(4.5, 6.0)
+		var scale_v := rng.randf_range(0.9, 1.2)
+		glb_prop("palm", p, scale_v, rng.randf() * TAU)
 		var t := StaticBody3D.new()
 		t.collision_layer = 1
 		add_child(t)
 		t.position = p
-		var mi := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.14
-		cyl.bottom_radius = 0.22
-		cyl.height = h
-		mi.mesh = cyl
-		mi.material_override = trunk
-		mi.position = Vector3(0, h / 2, 0)
-		t.add_child(mi)
 		var col := CollisionShape3D.new()
 		var shape := CylinderShape3D.new()
 		shape.radius = 0.25
-		shape.height = h
+		shape.height = 4.6 * scale_v
 		col.shape = shape
-		col.position = Vector3(0, h / 2, 0)
+		col.position = Vector3(0, 2.3 * scale_v, 0)
 		t.add_child(col)
 		# Stone ring planter at the base
 		var ring := MeshInstance3D.new()
@@ -319,16 +313,6 @@ func _palms() -> void:
 		ring.material_override = _stone
 		ring.position = Vector3(0, 0.18, 0)
 		t.add_child(ring)
-		for i in 6:
-			var leaf := MeshInstance3D.new()
-			var lm := BoxMesh.new()
-			lm.size = Vector3(0.5, 0.06, 2.2)
-			leaf.mesh = lm
-			leaf.material_override = frond
-			leaf.position = Vector3(0, h + 0.1, 0)
-			leaf.rotation.y = TAU * i / 6.0
-			leaf.rotation.x = -0.45
-			t.add_child(leaf)
 
 func _spawns_and_waypoints() -> void:
 	add_spawn(Vector3(-20, 0.2, -20), Vector3.ZERO)

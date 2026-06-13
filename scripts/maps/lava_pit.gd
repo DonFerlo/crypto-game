@@ -35,14 +35,16 @@ func _ready() -> void:
 func _environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.08, 0.025, 0.015)
+	# Near-black smoke sky: the value range lives between dark rock and bright
+	# lava instead of everything drowning in the same mid-red.
+	env.background_color = Color(0.035, 0.012, 0.008)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.36, 0.22)
-	env.ambient_light_energy = 1.7
+	env.ambient_light_color = Color(0.78, 0.52, 0.36)
+	env.ambient_light_energy = 1.3
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.35, 0.1, 0.04)
-	env.fog_density = 0.009
-	setup_environment(env, Color(1.0, 0.6, 0.35), 0.7, Vector3(-0.4, -0.8, -0.3))
+	env.fog_light_color = Color(0.22, 0.07, 0.03)
+	env.fog_density = 0.005
+	setup_environment(env, Color(1.0, 0.68, 0.42), 1.15, Vector3(-0.4, -0.8, -0.3))
 	# Hot glow from below
 	var lava_light := OmniLight3D.new()
 	lava_light.light_color = LAVA_ORANGE
@@ -248,23 +250,23 @@ func _geyser(pos: Vector3) -> void:
 	l.position = pos + Vector3(0, 3.0, 0)
 
 func _rocks() -> void:
-	# Volcanic crags around the horizon
+	# Volcanic crags around the horizon: jagged Blender meshes wearing the
+	# basalt PBR, sunk into the lava with charred-dark tinting.
+	var crag_rock := pbr_mat("rock035", 0.18, Color(0.36, 0.27, 0.24), 0.95)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	for i in 20:
 		var ang := TAU * i / 20.0 + rng.randf_range(-0.1, 0.1)
 		var dist := rng.randf_range(45.0, 70.0)
-		var h := rng.randf_range(10.0, 30.0)
-		var crag := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = rng.randf_range(0.5, 2.0)
-		cyl.bottom_radius = rng.randf_range(4.0, 8.0)
-		cyl.height = h
-		crag.mesh = cyl
-		crag.material_override = _rock
-		add_child(crag)
-		crag.position = Vector3(cos(ang) * dist, h / 2 - 4.0, sin(ang) * dist)
-		crag.rotation.z = rng.randf_range(-0.15, 0.15)
+		var h := rng.randf_range(12.0, 30.0)
+		glb_prop("crag_a" if i % 2 == 0 else "crag_b",
+			Vector3(cos(ang) * dist, -4.0, sin(ang) * dist), h,
+			rng.randf() * TAU, crag_rock)
+	# Boulder piles breaking up the arena rim
+	for b in [[Vector3(-18.2, 0, -7.5), 2.2], [Vector3(18.5, 0, 7.0), 1.8],
+			[Vector3(-7.0, 0, 18.3), 2.0], [Vector3(7.5, 0, -18.4), 1.6]]:
+		glb_prop("boulder_a" if (b[1] as float) > 1.9 else "boulder_b",
+			b[0], b[1], rng.randf() * TAU, _rock)
 	# A few crags get glowing lava veins running down their flanks
 	for v in [[Vector3(-48, 2, -32), 0.3], [Vector3(50, 4, 20), -0.2],
 			[Vector3(10, 3, 52), 0.1]]:

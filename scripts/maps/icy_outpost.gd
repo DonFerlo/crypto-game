@@ -296,21 +296,14 @@ func _glacier_walls() -> void:
 				offset + Vector3(i * 6.3, 4.5, 0).rotated(Vector3.UP, yaw),
 				mat(Color(0.38, 0.55, 0.78), 0.5), yaw)
 		deco_box(Vector3(57.2, 0.5, 1.9), offset + Vector3(0, 9.1, 0), _snow_cap, yaw)
-	# Jagged glacier spires outside the arena
+	# Jagged glacier spires outside the arena: crag meshes wearing the ice PBR
 	for i in 18:
 		var ang := TAU * i / 18.0 + rng.randf_range(-0.1, 0.1)
 		var dist := rng.randf_range(34.0, 55.0)
 		var h := rng.randf_range(8.0, 26.0)
-		var spire := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.4
-		cyl.bottom_radius = rng.randf_range(2.5, 5.0)
-		cyl.height = h
-		spire.mesh = cyl
-		spire.material_override = _ice if i % 2 == 0 else _ice_dark
-		add_child(spire)
-		spire.position = Vector3(cos(ang) * dist, h / 2 - 1.0, sin(ang) * dist)
-		spire.rotation.z = rng.randf_range(-0.12, 0.12)
+		glb_prop("crag_a" if i % 3 != 0 else "crag_b",
+			Vector3(cos(ang) * dist, -1.0, sin(ang) * dist), h,
+			rng.randf() * TAU, _ice if i % 2 == 0 else _ice_dark)
 
 func _spawns_and_waypoints() -> void:
 	add_spawn(Vector3(-14, 0.2, 22), Vector3.ZERO)
