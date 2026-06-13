@@ -131,6 +131,24 @@ def glassbreak(length):
     return out
 
 
+def heartbeat(length):
+    """Low lub-dub then silence to the loop point. length = full loop period."""
+    n = int(SR * length)
+    out = [0.0] * n
+
+    def thump(start, dur, freq, amp):
+        s0 = int(SR * start)
+        for i in range(int(SR * dur)):
+            t = i / SR
+            env = math.exp(-t * 22)
+            if s0 + i < n:
+                out[s0 + i] += math.sin(2 * math.pi * freq * t * (1 - t)) * env * amp
+    thump(0.0, 0.18, 90, 0.9)    # lub
+    thump(0.22, 0.16, 72, 0.6)   # dub
+    return lowpass(out, 0.5)
+
+
+write_wav("heartbeat.wav", heartbeat(1.0))
 write_wav("shield_break.wav", glassbreak(0.35))
 write_wav("pickup.wav", mix(tone(0.10, 784, 22), delayed(tone(0.14, 1175, 16), 0.07)))
 write_wav("powerup.wav", mix(tone(0.12, 523, 14), delayed(tone(0.12, 784, 13), 0.08),

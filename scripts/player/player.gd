@@ -265,6 +265,8 @@ func _physics_process(delta: float) -> void:
 	_update_consume(delta)
 	_apply_movement(delta)
 	_animate(delta)
+	if camera:
+		_update_heartbeat()
 	if not is_bot:
 		_update_camera_feel(delta)
 	intent_jump = false
@@ -578,6 +580,9 @@ func die(killer: DuelPlayer) -> void:
 	if is_inside_tree() and (not weapons or weapons.fx_enabled):
 		FX.death_burst(get_tree().current_scene, global_position, team_color)
 	_set_overdrive_aura(false)
+	if _heartbeat_audio:
+		_heartbeat_audio.queue_free()
+		_heartbeat_audio = null
 	died.emit(self, killer)
 
 func respawn(at: Transform3D) -> void:
@@ -600,6 +605,28 @@ func respawn(at: Transform3D) -> void:
 
 const OVERDRIVE_COLOR := Color(1.0, 0.2, 0.75)
 var _overdrive_aura: Node3D
+var _heartbeat_audio: AudioStreamPlayer
+
+## Local player only: loop a heartbeat while health is low, stop when healed
+## or dead. Complements the HUD damage vignette with an audible survival cue.
+func _update_heartbeat() -> void:
+	var low := alive and health > 0.0 and health < max_health * 0.3
+	if low:
+		if not _heartbeat_audio:
+			if not ResourceLoader.exists("res://audio/heartbeat.wav"):
+				return
+			_heartbeat_audio = AudioStreamPlayer.new()
+			var s = load("res://audio/heartbeat.wav")
+			if s is AudioStreamWAV:
+				s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				s.loop_end = s.data.size() / 2
+			_heartbeat_audio.stream = s
+			_heartbeat_audio.bus = &"SFX"
+			add_child(_heartbeat_audio)
+			_heartbeat_audio.play()
+	elif _heartbeat_audio:
+		_heartbeat_audio.queue_free()
+		_heartbeat_audio = null
 
 func start_overdrive(duration: float) -> void:
 	damage_mult = 1.5
