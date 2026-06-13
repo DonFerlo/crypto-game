@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lobby B — Command Console</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #030508;
+  --text: #e8fff5;
+  --muted: #6f8f86;
+  --sol: #20f2aa;
+  --cyan: #32ddff;
+  --amber: #ffd56a;
+  --line: rgba(32, 242, 170, 0.22);
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+button { font: inherit; cursor: pointer; }
+
+.screen {
+  position: relative; min-height: 100vh; overflow: hidden;
+  display: grid; grid-template-rows: auto 1fr auto; gap: 12px;
+  padding: 16px 20px;
+  background:
+    radial-gradient(ellipse at 70% 20%, rgba(32,242,170,.05), transparent 50%),
+    repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(32,242,170,.012) 3px, rgba(32,242,170,.012) 4px),
+    var(--bg);
+}
+.keyart {
+  position: absolute; inset: 0; z-index: 0; opacity: .14;
+  background: url("../lobby-redesign/assets/duelverse-lobby-keyart.png") center / cover;
+  filter: saturate(.4) brightness(.8);
+  mask-image: radial-gradient(ellipse at 50% 45%, black 10%, transparent 75%);
+}
+
+/* corner-bracket frame */
+.frame {
+  position: relative; z-index: 1;
+  border: 1px solid var(--line);
+  background: rgba(3, 8, 7, 0.78);
+  padding: 14px;
+}
+.frame::before, .frame::after {
+  content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none;
+}
+.frame::before { top: -1px; left: -1px; border-top: 2px solid var(--sol); border-left: 2px solid var(--sol); }
+.frame::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--sol); border-right: 2px solid var(--sol); }
+
+.head { display: flex; align-items: center; gap: 20px; }
+.brand { font-size: 17px; font-weight: 800; letter-spacing: .2em; }
+.brand::before { content: "▰ "; color: var(--sol); }
+.brand b { color: var(--sol); }
+.tabs { display: flex; gap: 2px; margin-left: 12px; }
+.tab {
+  background: transparent; border: 1px solid transparent; color: var(--muted);
+  padding: 8px 14px; font-size: 12px; letter-spacing: .14em;
+}
+.tab.active { color: var(--sol); border-color: var(--line); background: rgba(32,242,170,.06); }
+.head-right { margin-left: auto; display: flex; gap: 14px; font-size: 12px; align-items: center; }
+.kv { color: var(--muted); }
+.kv b { color: var(--sol); font-weight: 800; }
+.kv.user b { color: var(--cyan); }
+
+.grid {
+  position: relative; z-index: 1;
+  display: grid; grid-template-columns: 360px 1fr 340px; gap: 12px;
+  min-height: 0;
+}
+.col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+
+.sect-label {
+  display: flex; justify-content: space-between; color: var(--muted);
+  font-size: 10px; letter-spacing: .22em; margin-bottom: 12px;
+}
+.sect-label .ok { color: var(--sol); }
+.sect-label .warn { color: var(--amber); }
+
+h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.05; letter-spacing: -.02em; }
+h1 span { color: var(--sol); }
+.copy { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+
+.modes { display: grid; gap: 6px; margin-top: 14px; }
+.mode {
+  display: flex; justify-content: space-between; align-items: center;
+  border: 1px solid rgba(32,242,170,.14); background: rgba(5,12,10,.6);
+  color: var(--muted); padding: 11px 13px; font-size: 12px; letter-spacing: .1em; text-align: left;
+}
+.mode i { font-style: normal; font-size: 10px; }
+.mode.active { border-color: var(--sol); color: var(--sol); background: rgba(32,242,170,.08); }
+.mode.active::before { content: "▸ "; }
+
+.stake-line {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center;
+  margin-top: 14px; padding: 12px; border: 1px dashed rgba(32,242,170,.3);
+}
+.stake-amount { font-size: 26px; font-weight: 800; color: #fff; }
+.stake-amount small { display: block; font-size: 10px; color: var(--muted); letter-spacing: .18em; font-weight: 400; margin-bottom: 3px; }
+.mini { width: 38px; height: 38px; border: 1px solid var(--line); background: rgba(32,242,170,.05); color: var(--sol); font-size: 18px; }
+
+.cta {
+  width: 100%; margin-top: 14px; padding: 17px;
+  border: 1px solid var(--sol); background: var(--sol); color: #021510;
+  font-size: 18px; font-weight: 800; letter-spacing: .26em;
+  box-shadow: 0 0 30px rgba(32,242,170,.35), inset 0 0 12px rgba(255,255,255,.25);
+}
+.cta:hover { background: #4cffc4; }
+.sub-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.ghost { padding: 10px; border: 1px solid rgba(255,255,255,.14); background: transparent; color: var(--muted); font-size: 11px; letter-spacing: .14em; }
+
+/* center stage */
+.stage { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+.stage-window {
+  position: relative; overflow: hidden; display: grid; place-items: end center;
+  background:
+    linear-gradient(180deg, rgba(3,8,7,.2), rgba(3,8,7,.85)),
+    url("../lobby-redesign/assets/duelverse-lobby-keyart.png") center 30% / cover;
+}
+.stage-window img {
+  height: 88%; object-fit: contain;
+  filter: drop-shadow(0 18px 40px rgba(0,0,0,.8)) drop-shadow(0 0 34px rgba(32,242,170,.2));
+}
+.crosshair {
+  position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between;
+  color: var(--muted); font-size: 10px; letter-spacing: .2em;
+}
+.readout {
+  display: flex; gap: 8px; margin-top: 12px;
+}
+.readout .frame { flex: 1; padding: 10px 12px; font-size: 11px; color: var(--muted); letter-spacing: .08em; }
+.readout b { color: #fff; display: block; font-size: 15px; margin-top: 3px; letter-spacing: 0; }
+
+/* right column */
+.map-row {
+  display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
+  padding: 10px 11px; border: 1px solid rgba(32,242,170,.12);
+  color: var(--muted); font-size: 12px; margin-top: 6px;
+}
+.map-row.active { border-color: var(--sol); color: #fff; background: rgba(32,242,170,.07); }
+.map-row.active::after { content: "◉ LOCKED"; color: var(--sol); font-size: 10px; }
+.map-row small { font-size: 10px; }
+
+.slot { display: flex; gap: 10px; align-items: center; padding: 9px 0; font-size: 12px; }
+.slot + .slot { border-top: 1px solid rgba(32,242,170,.1); }
+.slot .id { color: #fff; font-weight: 800; }
+.slot .meta { color: var(--muted); font-size: 10px; margin-top: 2px; }
+.slot .state { margin-left: auto; font-size: 10px; letter-spacing: .14em; }
+.state.ready { color: var(--sol); }
+.state.open { color: var(--amber); }
+
+.log { font-size: 11px; line-height: 1.7; color: var(--muted); }
+.log b { color: var(--sol); font-weight: 400; }
+.log .t { color: #45615a; }
+
+.foot {
+  position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 16px;
+  color: var(--muted); font-size: 10px; letter-spacing: .18em; padding: 2px 4px;
+}
+.foot b { color: var(--sol); font-weight: 400; }
+.blink { animation: blink 1.2s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<main class="screen">
+  <div class="keyart" aria-hidden="true"></div>
+
+  <header class="frame head">
+    <div class="brand">DUEL<b>VERSE</b> // OPS</div>
+    <nav class="tabs">
+      <button class="tab active">PLAY</button>
+      <button class="tab">LOCKER</button>
+      <button class="tab">WALLET</button>
+      <button class="tab">RANKS</button>
+    </nav>
+    <div class="head-right">
+      <span class="kv">VAULT <b>◎ 4.20</b></span>
+      <span class="kv user">ID <b>PATRON_READY</b></span>
+      <span class="kv">NET <b>DEVNET</b></span>
+      <button class="tab" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <section class="grid">
+    <div class="col">
+      <div class="frame">
+        <div class="sect-label"><span>QUEUE.CONTROL</span><span class="ok">● LIVE</span></div>
+        <h1>PURE AIM.<br /><span>PURE DUELS.</span></h1>
+        <p class="copy">&gt; stake SOL · lock map · first-to-five<br />&gt; movement, tracking, clean gunfights</p>
+        <div class="modes">
+          <button class="mode active">1V1 RANKED <i>FT5</i></button>
+          <button class="mode">PRACTICE <i>BOT</i></button>
+          <button class="mode">MINI ROYALE <i>8P</i></button>
+          <button class="mode">PRIVATE <i>HOST</i></button>
+        </div>
+        <div class="stake-line">
+          <div class="stake-amount"><small>STAKE.AMOUNT</small>◎ 1.00</div>
+          <button class="mini" aria-label="Decrease stake">−</button>
+          <button class="mini" aria-label="Increase stake">+</button>
+        </div>
+        <button class="cta">FIND DUEL</button>
+        <div class="sub-actions">
+          <button class="ghost">PRACTICE BOT</button>
+          <button class="ghost">SERVER</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="frame stage-window">
+        <div class="crosshair"><span>CAM.01 / LOBBY</span><span>SKIN: PENGUIN_SOL_HOODIE</span></div>
+        <img src="../lobby-redesign/assets/penguin-sol-skin-sheet-three-quarter.png" alt="Equipped character" />
+      </div>
+      <div class="readout">
+        <div class="frame">MAP<b>NEON CITY</b></div>
+        <div class="frame">WIN CONDITION<b>5 KILLS</b></div>
+        <div class="frame">POT<b>◎ 2.00</b></div>
+        <div class="frame">AVG QUEUE<b>0:14</b></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="frame">
+        <div class="sect-label"><span>MAP.POOL</span><span>5 LOADED</span></div>
+        <div class="map-row active">NEON CITY</div>
+        <div class="map-row">SKY PLATFORM <small>AIR CONTROL</small></div>
+        <div class="map-row">SOLAR COURTYARD <small>OPEN MID</small></div>
+        <div class="map-row">ICY OUTPOST <small>LONG LANES</small></div>
+        <div class="map-row">LAVA FOUNDRY <small>CQB</small></div>
+      </div>
+      <div class="frame">
+        <div class="sect-label"><span>PARTY.SLOTS</span><span>1 / 2</span></div>
+        <div class="slot">
+          <div><div class="id">PATRON_READY</div><div class="meta">PENGUIN SOL HOODIE</div></div>
+          <span class="state ready">READY</span>
+        </div>
+        <div class="slot">
+          <div><div class="id">— — —</div><div class="meta">AWAITING OPPONENT</div></div>
+          <span class="state open">OPEN</span>
+        </div>
+      </div>
+      <div class="frame" style="flex:1">
+        <div class="sect-label"><span>VAULT.LOG</span><span class="ok">SYNCED</span></div>
+        <div class="log">
+          <div><span class="t">12:04:11</span> wallet connected <b>✓</b></div>
+          <div><span class="t">12:04:12</span> vault covers stake ◎1.00 <b>✓</b></div>
+          <div><span class="t">12:04:12</span> escrow program ready <b>✓</b></div>
+          <div><span class="t">12:04:13</span> winner takes pot on confirm</div>
+          <div><span class="t">12:04:14</span> awaiting queue<span class="blink">_</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span><b>312</b> DUELISTS ONLINE</span>
+    <span>ESCROW: SOLANA DEVNET · PROGRAM <b>DVRS…3FQ</b></span>
+    <span>BUILD 0.9.2 // GODOT 4.6 WEB</span>
+  </footer>
+</main>
+</body>
+</html>
