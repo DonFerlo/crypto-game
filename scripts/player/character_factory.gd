@@ -247,13 +247,17 @@ static func frog(hoodie_color := Color(0.10, 0.12, 0.10)) -> Node3D:
 	return root
 
 # --- Guns -----------------------------------------------------------------
-# Stylized sci-fi small arms built from primitives. Shared design language:
-# two-tone gunmetal body with lighter panels, rubber grips, and emissive
-# accents in the weapon's tint (energy cell, sight glass, barrel stripes).
-# Muzzle points -Z; overall length stays within ~0.7-1.0 so the existing
+# Weapons load the hard-surface glbs authored by tools/blender/weapon_models.py
+# (profile-driven silhouettes, bevels, boolean-cut details). Emissive surfaces
+# are named "Accent"/"Cell" in the glb and tinted per weapon with def.tint.
+# Muzzle points -Z; overall length stays within ~0.7-1.1 so the existing
 # mount/muzzle offsets in player.gd / weapon_manager.gd keep working.
+# The primitive build below remains only as a fallback when a glb is missing.
 
 static func gun(def: Dictionary) -> Node3D:
+	var model := _gun_model(def)
+	if model:
+		return model
 	var root := Node3D.new()
 	root.name = "Gun"
 	# Modest metallic: full-metal albedo goes black without reflection probes
@@ -272,6 +276,36 @@ static func gun(def: Dictionary) -> Node3D:
 		_:
 			_gun_ar(root, body, panel, rubber, accent, cell)
 	return root
+
+static func _gun_model(def: Dictionary) -> Node3D:
+	var path := "res://assets/models/weapons/%s.glb" % def.id
+	if not ResourceLoader.exists(path):
+		return null
+	var root: Node3D = (load(path) as PackedScene).instantiate()
+	root.name = "Gun"
+	_tint_emissive(root, def.tint)
+	return root
+
+## Per-weapon recolor of the glb's emissive surfaces (energy cell, sight lens,
+## accent strips): override every "Accent"/"Cell" surface with one shared
+## tinted duplicate, mirroring the _tint_fabric approach used for skins.
+static func _tint_emissive(root: Node3D, tint: Color) -> void:
+	var dups: Dictionary = {}
+	for node in root.find_children("*", "MeshInstance3D"):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m: Material = mi.mesh.surface_get_material(i)
+			if m == null:
+				continue
+			var n := m.resource_name
+			if not (n.begins_with("Accent") or n.begins_with("Cell")):
+				continue
+			if not dups.has(n):
+				var d: StandardMaterial3D = m.duplicate()
+				d.albedo_color = tint
+				d.emission = tint
+				dups[n] = d
+			mi.set_surface_override_material(i, dups[n])
 
 static func _gun_ar(root: Node3D, body: Material, panel: Material,
 		rubber: Material, accent: Material, cell: Material) -> void:

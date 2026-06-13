@@ -40,10 +40,11 @@ weapons, props, or generated art, read
    never primitive stacks.** An asset assembled from `BoxMesh`/`CylinderMesh`
    in GDScript reads as a toy regardless of materials — real silhouettes need
    bevelled edges, fused forms, and curvature, which only the Blender pipeline
-   gives you. The code-built guns in `character_factory.gd` are legacy
-   blockout; replace via `tools/blender/`, don't extend them. Read the
-   "Blocky-Asset Anti-Pattern" section of the art direction spec before
-   modeling anything.
+   gives you. Characters come from `tools/blender/mascot_models.py`, weapons
+   from `tools/blender/weapon_models.py`; the primitive builds left in
+   `character_factory.gd` are missing-glb fallbacks only — never extend them.
+   Read the "Blocky-Asset Anti-Pattern" section of the art direction spec
+   before modeling anything.
 
 ## Verification commands
 
@@ -66,12 +67,21 @@ $G --path . res://tests/gun_shot.tscn                 # windowed: each weapon mo
   `assets/skins/*.png` (character concept art) or
   `previews/lobby-redesign/lobby-preview.html` (lobby design target).
 
-## 3D character pipeline (Blender → glb → Godot)
+## 3D character + weapon pipeline (Blender → glb → Godot)
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/mascot_models.py
-$G --headless --import   # required after regenerating glbs
+B=/Applications/Blender.app/Contents/MacOS/Blender
+$B -b -P tools/blender/mascot_models.py   # penguin/frog glbs + turntables
+$B -b -P tools/blender/weapon_models.py   # ar/shotgun/smg/sniper glbs + stills
+$G --headless --import                    # required after regenerating glbs
 ```
+
+Weapons (`assets/models/weapons/<id>.glb`, previews
+`/tmp/dv_weapon_<id>_<view>.png`): profile-driven hard-surface builds — side
+outlines extruded + bevelled, boolean-cut brakes/sight windows. Muzzle faces
+-Z in Godot, origin above the grip, length ≤ ~1.1. Emissive surfaces named
+`Accent`/`Cell` are authored white; `CharacterFactory._tint_emissive` recolors
+them per weapon with `def.tint`. Verify with `gun_shot.tscn` after changes.
 
 - Rebuilds `assets/models/{penguin,frog}.glb` AND renders preview turntables to
   `/tmp/dv_model_<char>_<view>.png` (Cycles CPU, ~90s total). Review the
