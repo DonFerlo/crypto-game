@@ -100,7 +100,7 @@ async function main() {
   const hostBal = await conn.getBalance(host.publicKey);
   console.log(
     `host ends with ${hostBal / LAMPORTS_PER_SOL} SOL ` +
-      `(staked 0.01, won pot 0.02 minus 3% fee)`
+      `(staked 0.01, won pot 0.02 minus 1.5% fee)`
   );
   console.log("[devnet-demo] PASS");
 }

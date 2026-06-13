@@ -37,8 +37,16 @@ First to 5 kills takes the pot. See `docs/design.md` for the roadmap
 - Dedicated server: `godot --headless --path . -- --netserver [port]` (default 9050).
   Clients connect via the ONLINE section in the main menu.
 - Multiplayer e2e test (server + 2 bot clients): `bash tests/net_test.sh`
+  (`DUELVERSE_NET_PORT=9060 bash tests/net_test.sh` avoids a busy 9050).
 - Wallet login (web only): the title screen connects Phantom, then deposit →
   username → lobby. Defaults to devnet; append `?rpc=http://127.0.0.1:8899`
   to the URL for a local validator (switch Phantom to the matching network in
   its developer settings). The on-chain program lives in `solana/`
   (`anchor build && anchor deploy`). Desktop builds skip the wallet entirely.
+- Wager flow (web + server): hosts lock stake from their player vault before
+  opening a challenge; challengers match the stake from their vault before the
+  duel starts; the headless server settles the vault escrow at match end via
+  `solana/scripts/settle_match.ts`. The program fee is 1.5% of the pot, paid to
+  the authority wallet. The default authority is
+  `ExzZiDpjjrKZBZcKyfCzFyVZzFdP23bPaGrQLv99ky2c`; override the browser side with
+  `?authority=<pubkey>` and run the server with the matching `ANCHOR_WALLET`.

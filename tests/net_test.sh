@@ -4,9 +4,10 @@
 # PASS iff both clients report a RESULT and exactly one reports "win".
 set -u
 GODOT=/Applications/Godot.app/Contents/MacOS/Godot
+PORT=${DUELVERSE_NET_PORT:-9050}
 cd "$(dirname "$0")/.."
 
-"$GODOT" --headless --path . -- --netserver > /tmp/dv_nettest_server.log 2>&1 &
+"$GODOT" --headless --path . -- --netserver "$PORT" > /tmp/dv_nettest_server.log 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT
 sleep 3

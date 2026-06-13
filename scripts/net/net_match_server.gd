@@ -10,6 +10,7 @@ const SNAPSHOT_EVERY := 6  # physics frames; 120 Hz / 6 = 20 snapshots/s
 var peer_ids: Array = []          # [peer_slot0, peer_slot1]
 var player_names: Array = []
 var map_id := 0
+var onchain_match: Dictionary = {}
 var map: MapBase
 var fighters: Array[DuelPlayer] = []
 
@@ -25,10 +26,11 @@ var _tick := 0
 var _forfeit_left := -1.0
 var _gone_slot := -1
 
-func setup(p_peer_ids: Array, p_map_id: int, p_names: Array) -> void:
+func setup(p_peer_ids: Array, p_map_id: int, p_names: Array, p_onchain_match := {}) -> void:
 	peer_ids = p_peer_ids
 	map_id = p_map_id
 	player_names = p_names
+	onchain_match = p_onchain_match if p_onchain_match is Dictionary else {}
 
 func _ready() -> void:
 	time_left = GameState.match_time_limit
@@ -184,8 +186,34 @@ func _end(winner_slot: int) -> void:
 		f.set_physics_process(false)
 	_event(NetMsg.Evt.RESULT, [winner_slot, kills[0], kills[1]])
 	print("[match] over: winner slot %d (%d : %d)" % [winner_slot, kills[0], kills[1]])
+	_settle_onchain(winner_slot)
 	Net.server_match_over(peer_ids)
 	get_tree().create_timer(1.0).timeout.connect(queue_free)
+
+func _settle_onchain(winner_slot: int) -> void:
+	if winner_slot < 0 or onchain_match.is_empty():
+		return
+	var winner_key := str(onchain_match.get("host", "")) if winner_slot == 0 \
+		else str(onchain_match.get("challenger", ""))
+	var loser_key := str(onchain_match.get("challenger", "")) if winner_slot == 0 \
+		else str(onchain_match.get("host", ""))
+	var match_account := str(onchain_match.get("matchAccount", ""))
+	if winner_key.is_empty() or loser_key.is_empty() or match_account.is_empty():
+		push_warning("[solana] missing escrow metadata; settlement skipped")
+		return
+	var solana_dir := ProjectSettings.globalize_path("res://solana")
+	var cmd := "cd " + solana_dir \
+		+ " && export PATH=\"$HOME/.local/share/solana/install/active_release/bin:$PATH\"" \
+		+ " && export ANCHOR_PROVIDER_URL=\"${DUELVERSE_RPC_URL:-https://api.devnet.solana.com}\"" \
+		+ " && export ANCHOR_WALLET=\"${ANCHOR_WALLET:-$HOME/.config/solana/id.json}\"" \
+		+ " && npx ts-node scripts/settle_match.ts " \
+		+ match_account + " " + winner_key + " " + loser_key
+	var output: Array = []
+	var code := OS.execute("/bin/zsh", ["-lc", cmd], output, true)
+	if code == 0:
+		print("[solana] settlement submitted: " + "\n".join(output))
+	else:
+		push_warning("[solana] settlement failed (%d): %s" % [code, "\n".join(output)])
 
 func _event(kind: int, args: Array) -> void:
 	for id: int in peer_ids:

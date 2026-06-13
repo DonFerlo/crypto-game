@@ -6,6 +6,8 @@ extends Node
 
 signal wallet_connected(pubkey: String)
 signal vault_updated
+signal match_created(meta: Dictionary)
+signal match_joined(meta: Dictionary)
 signal tx_done(ok: bool, what: String, detail: String)
 
 const POLL_INTERVAL := 0.25
@@ -60,6 +62,27 @@ func set_username(name_: String) -> void:
 	_call_js("set_username",
 		"window.duelverse.setUsername('%s', " + var_to_str(name_) + ")")
 
+func create_match_from_vault(stake_sol: float) -> void:
+	_call_js("create_match_from_vault",
+		"window.duelverse.createMatchFromVault('%s', "
+		+ str(int(stake_sol * LAMPORTS_PER_SOL)) + ")")
+
+func join_match_from_vault(host_pubkey: String, seed: String) -> void:
+	_call_js("join_match_from_vault",
+		"window.duelverse.joinMatchFromVault('%s', "
+		+ var_to_str(host_pubkey) + ", " + var_to_str(seed) + ")")
+
+func cancel_vault_match(host_pubkey: String, seed: String) -> void:
+	_call_js("cancel_vault_match",
+		"window.duelverse.cancelVaultMatch('%s', "
+		+ var_to_str(host_pubkey) + ", " + var_to_str(seed) + ")")
+
+## Pay the entry fee into a server-opened battle-royale pool. `royale_pda`
+## arrives in the match setup; the player signs one Phantom tx.
+func enter_royale(royale_pda: String) -> void:
+	_call_js("enter_royale",
+		"window.duelverse.enterRoyale('%s', " + var_to_str(royale_pda) + ")")
+
 func _call_js(what: String, call_template: String) -> void:
 	if not _bridge_ready:
 		tx_done.emit(false, what, "wallet unavailable on this platform")
@@ -105,4 +128,13 @@ func _handle_result(what: String, res: Dictionary) -> void:
 				if not username.is_empty():
 					Settings.player_name = username
 			vault_updated.emit()
+		"create_match_from_vault":
+			var meta: Dictionary = res.value
+			GameState.onchain_match = meta
+			match_created.emit(meta)
+			refresh_vault()
+		"join_match_from_vault":
+			var join_meta: Dictionary = res.value
+			match_joined.emit(join_meta)
+			refresh_vault()
 	tx_done.emit(true, what, str(res.get("value", "")))

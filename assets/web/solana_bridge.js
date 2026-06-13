@@ -5,6 +5,7 @@
   if (window.duelverse) return;
 
   const PROGRAM_ID = "2A2Mkv1NnfMX2KzEUzHVyx1MH1MRWSyxTrFKJr6ipBY4";
+  const DEFAULT_AUTHORITY = "ExzZiDpjjrKZBZcKyfCzFyVZzFdP23bPaGrQLv99ky2c";
   const WEB3_CDN = "https://unpkg.com/@solana/web3.js@1/lib/index.iife.min.js";
   const VAULT_SPACE = 8 + 32 + 16 + 4 + 4 + 1;
 
@@ -19,6 +20,10 @@
   function rpcUrl() {
     const p = new URLSearchParams(window.location.search).get("rpc");
     return p || "https://api.devnet.solana.com";
+  }
+
+  function authorityPubkey() {
+    return new URLSearchParams(window.location.search).get("authority") || DEFAULT_AUTHORITY;
   }
 
   async function web3() {
@@ -60,6 +65,12 @@
     return b;
   }
 
+  function u64Number(n) {
+    if (typeof n === "bigint") return n;
+    if (typeof n === "number") return BigInt(Math.round(n));
+    return BigInt(String(n));
+  }
+
   function concat(...arrs) {
     const total = arrs.reduce((s, a) => s + a.length, 0);
     const out = new Uint8Array(total);
@@ -74,6 +85,14 @@
   async function vaultPda(w3, owner) {
     const [pda] = await w3.PublicKey.findProgramAddress(
       [new TextEncoder().encode("vault"), owner.toBuffer()],
+      new w3.PublicKey(PROGRAM_ID)
+    );
+    return pda;
+  }
+
+  async function matchPda(w3, host, seed) {
+    const [pda] = await w3.PublicKey.findProgramAddress(
+      [new TextEncoder().encode("match"), host.toBuffer(), u64le(seed)],
       new w3.PublicKey(PROGRAM_ID)
     );
     return pda;
@@ -196,5 +215,102 @@
         ],
         data
       );
+    });
+
+  dv.createMatchFromVault = (id, lamports) =>
+    run(id, async () => {
+      const w3 = await web3();
+      const owner = new w3.PublicKey(dv.pubkey);
+      const vault = await vaultPda(w3, owner);
+      const seed = u64Number(Date.now());
+      const matchAccount = await matchPda(w3, owner, seed);
+      const authority = new w3.PublicKey(authorityPubkey());
+      const data = concat(
+        await discriminator("create_match_from_vault"),
+        u64le(seed),
+        u64le(lamports)
+      );
+      const signature = await sendIx(
+        [
+          { pubkey: owner, isSigner: true, isWritable: true },
+          { pubkey: vault, isSigner: false, isWritable: true },
+          { pubkey: authority, isSigner: false, isWritable: false },
+          { pubkey: matchAccount, isSigner: false, isWritable: true },
+          { pubkey: w3.SystemProgram.programId, isSigner: false, isWritable: false },
+        ],
+        data
+      );
+      return {
+        signature,
+        host: owner.toString(),
+        authority: authority.toString(),
+        seed: seed.toString(),
+        stakeLamports: String(Math.round(lamports)),
+        matchAccount: matchAccount.toString(),
+      };
+    });
+
+  dv.joinMatchFromVault = (id, hostBase58, seed) =>
+    run(id, async () => {
+      const w3 = await web3();
+      const challenger = new w3.PublicKey(dv.pubkey);
+      const vault = await vaultPda(w3, challenger);
+      const host = new w3.PublicKey(hostBase58);
+      const matchAccount = await matchPda(w3, host, u64Number(seed));
+      const data = await discriminator("join_match_from_vault");
+      const signature = await sendIx(
+        [
+          { pubkey: challenger, isSigner: true, isWritable: true },
+          { pubkey: vault, isSigner: false, isWritable: true },
+          { pubkey: matchAccount, isSigner: false, isWritable: true },
+        ],
+        data
+      );
+      return {
+        signature,
+        host: host.toString(),
+        challenger: challenger.toString(),
+        seed: String(seed),
+        matchAccount: matchAccount.toString(),
+      };
+    });
+
+  dv.cancelVaultMatch = (id, hostBase58, seed) =>
+    run(id, async () => {
+      const w3 = await web3();
+      const owner = new w3.PublicKey(dv.pubkey);
+      const host = new w3.PublicKey(hostBase58);
+      if (!owner.equals(host)) throw new Error("ONLY_HOST_CAN_CANCEL");
+      const vault = await vaultPda(w3, owner);
+      const matchAccount = await matchPda(w3, host, u64Number(seed));
+      const data = await discriminator("cancel_vault");
+      return sendIx(
+        [
+          { pubkey: owner, isSigner: true, isWritable: true },
+          { pubkey: vault, isSigner: false, isWritable: true },
+          { pubkey: matchAccount, isSigner: false, isWritable: true },
+        ],
+        data
+      );
+    });
+
+  // Battle royale: pay the entry fee into a server-opened pool. The PDA comes
+  // from the server (match setup); enter_royale reads the fee from the account
+  // and transfers it from the player's wallet — one Phantom signature.
+  dv.enterRoyale = (id, royaleBase58) =>
+    run(id, async () => {
+      const w3 = await web3();
+      const player = new w3.PublicKey(dv.pubkey);
+      const royale = new w3.PublicKey(royaleBase58);
+      const data = await discriminator("enter_royale");
+      const signature = await sendIx(
+        [
+          { pubkey: player, isSigner: true, isWritable: true },
+          { pubkey: royale, isSigner: false, isWritable: true },
+          { pubkey: w3.SystemProgram.programId, isSigner: false, isWritable: false },
+        ],
+        data
+      );
+      return { signature, royale: royale.toString(), player: player.toString() };
     });
 })();

@@ -10,7 +10,7 @@ import { assert } from "chai";
 import { DuelverseEscrow } from "../target/types/duelverse_escrow";
 
 const STAKE = new BN(LAMPORTS_PER_SOL); // 1 SOL
-const FEE_BPS = 300;
+const FEE_BPS = 150;
 
 describe("player-vault", () => {
   const provider = anchor.AnchorProvider.env();

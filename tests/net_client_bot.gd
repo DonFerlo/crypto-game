@@ -20,7 +20,11 @@ func _ready() -> void:
 	Net.lobby_updated.connect(_on_lobby)
 	Net.match_ready.connect(_on_match_ready)
 	Net.net_event.connect(_on_event)
-	Net.connect_to("127.0.0.1", Net.DEFAULT_PORT, "BOT_" + _role.to_upper())
+	var port := Net.DEFAULT_PORT
+	var env_port := OS.get_environment("DUELVERSE_NET_PORT")
+	if env_port.is_valid_int():
+		port = env_port.to_int()
+	Net.connect_to("127.0.0.1", port, "BOT_" + _role.to_upper())
 	await Net.connected
 	print("[netbot] %s connected" % _role)
 	if _role == "host":

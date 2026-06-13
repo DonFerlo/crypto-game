@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Duelverse"
 config/description="1v1 PvP arena duels. Pure aim. Pure movement. Pure duels."
-run/main_scene="res://scenes/main_menu.tscn"
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
 [autoload]
@@ -19,7 +19,8 @@ Net="*res://scripts/net/net.gd"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
-window/stretch/mode="disabled"
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [physics]
 
