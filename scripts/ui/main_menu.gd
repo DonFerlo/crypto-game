@@ -303,6 +303,14 @@ func _build_bottom_left() -> void:
 	var practice := UiKit.button("PRACTICE", 12)
 	practice.pressed.connect(_start_match)
 	pills.add_child(practice)
+	var royale := UiKit.button("MINI ROYALE", 12)
+	royale.tooltip_text = "8-player last-man-standing on Neon Basin (vs bots)"
+	var royale_style := UiKit.flat_style(Color(0.18, 0.08, 0.3, 0.9), UiKit.ACCENT, 2)
+	royale.add_theme_stylebox_override("normal", royale_style)
+	royale.add_theme_stylebox_override("hover", royale_style)
+	royale.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/br_match.tscn"))
+	pills.add_child(royale)
 	var private := UiKit.button("PRIVATE", 12)
 	private.tooltip_text = "Connect to a private server"
 	private.pressed.connect(func() -> void:
