@@ -116,6 +116,109 @@ func scatter_terrain_cover(material: Material, rock_mat: Material, seed_val: int
 			var h := rng.randf_range(1.2, 1.4)
 			solid_box(Vector3(s, h, s), seat(pos + Vector3(0, h * 0.5, 0)), material, yaw)
 
+# ---------------------------------------------------------------------------
+# Atmosphere (premium art spec §"Lighting And Atmosphere"). Built only from
+# features that survive the GL-Compatibility web renderer — rich procedural
+# sky, strong cool/warm directional contrast, depth + height fog, glow on
+# emissives, GPU-particle air — never the Forward+-only volumetric fog / SSR /
+# SSAO that the web build silently drops. One call configures a moody coastal-
+# night look both BR maps share, tuned per map by palette.
+# ---------------------------------------------------------------------------
+
+## A dusk/night procedural sky with a cool zenith and a warmer horizon band
+## (distant city glow) so the scene is never one flat hue.
+func br_sky(top: Color, horizon: Color, ground: Color) -> Sky:
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = top
+	sm.sky_horizon_color = horizon
+	sm.sky_curve = 0.12
+	sm.sky_energy_multiplier = 1.0
+	sm.ground_bottom_color = ground
+	sm.ground_horizon_color = horizon
+	sm.ground_curve = 0.1
+	sm.sun_angle_max = 18.0
+	sm.sun_curve = 0.05
+	sm.use_debanding = true
+	sky.sky_material = sm
+	return sky
+
+## Configures `env` with the shared BR night atmosphere, then creates the cool
+## key sun (via setup_environment) plus a dim warm fill from the opposite low
+## angle so shadows read warm instead of dead black (cinematic warm/cool split).
+## Call this from a map's _environment() instead of building the env by hand.
+func br_atmosphere(env: Environment, p: Dictionary) -> void:
+	env.background_mode = Environment.BG_SKY
+	env.sky = br_sky(p.sky_top, p.sky_horizon, p.sky_ground)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = p.ambient
+	env.ambient_light_energy = p.ambient_energy
+	# Fog: thin depth haze that fades distance INTO the sky (aerial perspective,
+	# so the playfield reads crisp from above) plus a low ground mist layer for
+	# atmosphere at eye level. Both work in the compatibility renderer.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = p.fog_color
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.18
+	env.fog_density = p.fog_density
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.1
+	env.fog_height = p.get("fog_height", -1.0)
+	env.fog_height_density = p.get("fog_height_density", 0.05)
+	setup_environment(env, p.sun_color, p.sun_energy, p.sun_angle)
+	# Richer glow than the setup_environment defaults so neon/lava/ice emissives
+	# bloom and carry the color script across the map.
+	env.glow_intensity = 1.15
+	env.glow_strength = 1.05
+	env.glow_bloom = 0.22
+	env.glow_hdr_threshold = 0.85
+	# Warm fill light: shadowless, low, opposite the key, lifts the cool shadows.
+	var fill := DirectionalLight3D.new()
+	fill.light_color = p.fill_color
+	fill.light_energy = p.fill_energy
+	fill.shadow_enabled = false
+	add_child(fill)
+	var fdir: Vector3 = p.get("fill_angle", Vector3(0.7, -0.35, 0.5))
+	fill.look_at_from_position(-fdir * 30.0, Vector3.ZERO, Vector3.UP)
+
+## Slow-drifting glowing motes filling the air over the playfield — gives the
+## atmosphere substance and catches the map's accent color. One cheap
+## GPUParticles field (a couple hundred additive billboards), web-safe.
+func add_light_motes(area: float, color: Color, count := 200, ceiling := 26.0) -> void:
+	var parts := GPUParticles3D.new()
+	parts.amount = count
+	parts.lifetime = 9.0
+	parts.preprocess = 7.0
+	parts.randomness = 1.0
+	parts.visibility_aabb = AABB(
+		Vector3(-area * 0.5, -2, -area * 0.5), Vector3(area, ceiling + 6, area))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(area * 0.5, ceiling * 0.5, area * 0.5)
+	pm.direction = Vector3(0.3, 0.05, 0.15)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 0.25
+	pm.initial_velocity_max = 0.8
+	pm.gravity = Vector3(0, 0.015, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.4
+	pm.turbulence_noise_scale = 0.8
+	pm.scale_min = 0.4
+	pm.scale_max = 1.0
+	parts.process_material = pm
+	var mote := QuadMesh.new()
+	mote.size = Vector2(0.08, 0.08)
+	var mm := glow(color, 2.2)
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mm.billboard_keep_scale = true
+	mote.material = mm
+	parts.draw_pass_1 = mote
+	add_child(parts)
+	parts.position = Vector3(0, ceiling * 0.5, 0)
+
 ## Water beyond the playable edge. Walking off the map drops the player into
 ## water below ground level; kill_y makes it lethal (grace warning is BR-2).
 func build_water_boundary() -> void:

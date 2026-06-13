@@ -33,28 +33,28 @@ func _ready() -> void:
 	_spawns()
 	bake_navmesh()
 
+## Neon-noir coastal basin at dusk: deep indigo night, a warm city-glow horizon
+## for warm/cool contrast, cool moonlight key + warm fill, thin aerial-perspective
+## haze with a low water mist, and cyan air motes catching the neon.
 func _environment() -> void:
-	var env := Environment.new()
-	# Real sky: a horizon gradient + sky-sourced ambient reads far better than a
-	# flat BG_COLOR, which made the playfield look like a slab floating in a void.
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.07, 0.13, 0.28)
-	sm.sky_horizon_color = Color(0.42, 0.52, 0.66)
-	sm.ground_bottom_color = Color(0.05, 0.08, 0.14)
-	sm.ground_horizon_color = Color(0.42, 0.52, 0.66)
-	sm.sun_angle_max = 30.0
-	sm.energy_multiplier = 1.0
-	sky.sky_material = sm
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.15
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.4, 0.5, 0.62)
-	env.fog_sky_affect = 0.2  # keep the sky crisp; fog only veils the distance
-	env.fog_density = 0.0011   # must stay readable across the full 200m map
-	setup_environment(env, Color(0.95, 0.93, 1.0), 1.35, Vector3(-0.7, -0.62, -0.32))
+	br_atmosphere(Environment.new(), {
+		"sky_top": Color(0.03, 0.05, 0.13),
+		"sky_horizon": Color(0.30, 0.27, 0.34),   # faint warm city glow at the rim
+		"sky_ground": Color(0.03, 0.05, 0.10),
+		"ambient": Color(0.40, 0.48, 0.62),
+		"ambient_energy": 0.8,                     # lower = shadows keep depth
+		"fog_color": Color(0.30, 0.40, 0.54),
+		"fog_density": 0.0009,
+		"fog_height": -1.0,
+		"fog_height_density": 0.06,
+		"sun_color": Color(0.74, 0.82, 1.0),       # cool moonlight key
+		"sun_energy": 1.7,                          # strong key for contrast
+		"sun_angle": Vector3(-0.6, -0.5, -0.42),   # low = long dramatic shadows
+		"fill_color": Color(1.0, 0.68, 0.48),      # warm bounce into the shadows
+		"fill_energy": 0.35,
+		"fill_angle": Vector3(0.65, -0.32, 0.55),
+	})
+	add_light_motes(150.0, Color(0.55, 0.85, 1.0), 200, 26.0)
 
 ## Scattered cover + organic landscape on the open ground between districts so
 ## rotations are dangerous but playable (spec §2a layout grammar). Everything is
