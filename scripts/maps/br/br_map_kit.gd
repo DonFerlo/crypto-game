@@ -11,11 +11,110 @@ var map_size := 200.0           # playable square edge length
 var drop_height := 150.0        # spawn-disc altitude (spec §3)
 var loot_spawn_points: Array[Vector3] = []
 var nav_region: NavigationRegion3D
+var terrain: ReliefTerrain      # set by build_relief_ground; null on flat maps
 
 ## Flat base ground spanning the playable square. Verticality comes from
 ## district platforms/shelves, never trimesh terrain (web + server physics).
 func build_ground(ground_mat: Material) -> void:
 	solid_box(Vector3(map_size, 1.0, map_size), Vector3(0, -0.5, 0), ground_mat)
+
+## Rolling heightfield ground (ReliefTerrain) replacing the flat slab: one
+## seeded noise field drives both the visual mesh and a HeightMapShape3D
+## collider (web + server safe; navmesh baker parses it). Districts sit on flat
+## pads carved at height 0 so all their geometry stays flush; the terrain shapes
+## only the approaches between them and sinks toward the water at the edges so
+## the playfield reads as an island. `pads` is an Array of [center: Vector3,
+## radius: float] — one per district footprint (radius ≥ footprint + margin).
+func build_relief_ground(ground_mat: Material, amplitude: float, seed_val: int,
+		pads: Array) -> void:
+	terrain = ReliefTerrain.new()
+	terrain.size = map_size + 40.0   # shore sink sits beyond the playable square
+	terrain.amplitude = amplitude
+	terrain.noise_seed = seed_val
+	terrain.material = ground_mat
+	for p in pads:
+		var c: Vector3 = p[0]
+		terrain.add_pad(Vector2(c.x, c.z), p[1] as float, 0.0)
+	add_child(terrain)
+
+## Ground height at a world XZ — 0 on flat maps, the heightfield height on
+## relief maps. Use it to seat scattered cover, props, loot, and spawns.
+func ground_y(x: float, z: float) -> float:
+	return terrain.height_at(x, z) if terrain else 0.0
+
+## Returns `pos` with its Y replaced by the ground height at its XZ plus the
+## original Y as an offset above ground. Seats loose geometry on the relief so
+## nothing floats or sinks where the terrain rolls.
+func seat(pos: Vector3) -> Vector3:
+	return Vector3(pos.x, ground_y(pos.x, pos.z) + pos.y, pos.z)
+
+## Large water plane + lethal kill_y for relief maps. The terrain's sunken
+## edges drop below the water line, so walking off the island wades into water
+## and then past kill_y. Call after build_relief_ground.
+func build_relief_water(water_y := -5.0, kill := -9.0) -> void:
+	kill_y = kill
+	var water := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(map_size * 3.0, map_size * 3.0)
+	water.mesh = plane
+	var m := mat(Color(0.04, 0.13, 0.2), 0.08, 0.0)
+	m.emission_enabled = true
+	m.emission = Color(0.02, 0.1, 0.16)
+	m.emission_energy_multiplier = 0.6
+	water.material_override = m
+	add_child(water)
+	water.position = Vector3(0, water_y, 0)
+
+## Seeded scatter of cover that seats every piece on the relief terrain and
+## salts in organic crags/boulders, so the open ground between districts reads
+## as landscape rather than a flat field. Same self-spacing + keep-clear rules
+## as MapBase.scatter_cover, but terrain-aware and richer.
+func scatter_terrain_cover(material: Material, rock_mat: Material, seed_val: int,
+		count: int, min_r: float, max_r: float, keep_clear: Array,
+		clear_r: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var placed: Array[Vector3] = []
+	var attempts := 0
+	while placed.size() < count and attempts < count * 30:
+		attempts += 1
+		var ang := rng.randf() * TAU
+		var r := rng.randf_range(min_r, max_r)
+		var pos := Vector3(cos(ang) * r, 0, sin(ang) * r)
+		var ok := true
+		for kc: Vector3 in keep_clear:
+			if Vector2(pos.x, pos.z).distance_to(Vector2(kc.x, kc.z)) < clear_r:
+				ok = false
+				break
+		for pp in placed:
+			if pos.distance_to(pp) < 5.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		placed.append(pos)
+		var yaw := rng.randf() * TAU
+		var roll := rng.randf()
+		if roll < 0.28:
+			# Organic crag/boulder cluster: the landscape filler
+			var id: String = ["crag_a", "crag_b", "boulder_a", "boulder_b"][rng.randi_range(0, 3)]
+			var gp := glb_prop(id, seat(pos + Vector3(0, -0.4, 0)),
+				rng.randf_range(2.2, 4.5), yaw, rock_mat)
+			if gp == null:  # glb missing: fall back to a chunky rock box
+				var s := rng.randf_range(2.4, 3.6)
+				solid_box(Vector3(s, s * 0.8, s), seat(pos + Vector3(0, s * 0.3, 0)),
+					rock_mat, yaw)
+		elif roll < 0.5:
+			solid_box(Vector3(rng.randf_range(2.4, 3.2), 1.35, 0.6),
+				seat(pos + Vector3(0, 0.675, 0)), material, yaw)
+		elif roll < 0.75:
+			var w := rng.randf_range(2.2, 3.0)
+			solid_box(Vector3(w, 2.6, rng.randf_range(1.6, 2.2)),
+				seat(pos + Vector3(0, 1.3, 0)), material, yaw)
+		else:
+			var s := rng.randf_range(1.6, 2.2)
+			var h := rng.randf_range(1.2, 1.4)
+			solid_box(Vector3(s, h, s), seat(pos + Vector3(0, h * 0.5, 0)), material, yaw)
 
 ## Water beyond the playable edge. Walking off the map drops the player into
 ## water below ground level; kill_y makes it lethal (grace warning is BR-2).
@@ -226,26 +325,65 @@ func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 		cover_low(c + e, 0.0, dark)
 	antenna_prop(c + Vector3(s * 0.5, h, s * 0.3), 9.0, Color(0.3, 0.8, 1.0))
 	crate_prop(c + Vector3(-s * 0.3, h, s * 0.2), 1.4, 0.5, Color(0.7, 0.8, 0.9))
+	var ice_rock := pbr_mat("snow006", 0.22, Color(0.66, 0.74, 0.88), 0.9)
+	# Ice seracs on the shelf top: tall crags clustered at the rear corners give
+	# the perch a jagged ice-formation silhouette (cover for the sniper too)
+	# instead of a bare slab, while leaving the firing line over the basin open.
+	for spire in [[Vector3(-s * 0.6, 0, -s * 0.45), 3.0], [Vector3(-s * 0.3, 0, -s * 0.6), 3.8],
+			[Vector3(s * 0.55, 0, -s * 0.5), 2.6]]:
+		glb_prop("crag_a", c + (spire[0] as Vector3) + Vector3(0, h - 0.4, 0),
+			spire[1] as float, rng.randf() * TAU, ice_rock)
+	# A glowing ice shard as the district's beacon, visible across the basin.
+	var shard := deco_box(Vector3(0.5, 4.5, 0.5), c + Vector3(s * 0.1, h + 2.0, -s * 0.7),
+		glow(Color(0.5, 0.85, 1.0), 2.2))
+	shard.rotation.z = 0.12
+	# Ice crags wedged against the base so the shelf reads as carved rock/ice,
+	# not a single white primitive (premium rule: break up big flat faces). Skip
+	# the two ramp faces (south +Z, west -X) so access stays clear.
+	for ci in 7:
+		var ang := TAU * ci / 7.0
+		var off := Vector3(cos(ang) * (s + 1.0), 0, sin(ang) * (s * 0.85 + 1.0))
+		if off.z > s * 0.6 or off.x < -s * 0.6:
+			continue  # keep the ramp approaches clear
+		glb_prop("crag_b" if ci % 2 == 0 else "boulder_b", c + off + Vector3(0, -0.4, 0),
+			rng.randf_range(2.2, 3.8), rng.randf() * TAU, ice_rock)
 	loot_cluster(c + Vector3(0, h, 0), 6, s * 0.6, rng)
 	loot_cluster(c, 4, s * 0.9, rng)  # ground level around the base
 
 ## Open southern ground: tilted solar arrays as low cover rows, one pavilion,
 ## scattered crates. Rotation space, long sightlines (Solar Courtyard's language).
 func district_solar_flats(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
-	var panel := mat(Color(0.1, 0.16, 0.38), 0.1, 0.85)
+	var panel := mat(Color(0.08, 0.13, 0.34), 0.12, 0.8)
 	panel.emission_enabled = true
-	panel.emission = Color(0.12, 0.3, 0.65)
-	panel.emission_energy_multiplier = 0.8  # solar glass sheen, reads at range
-	var stand := mat(Color(0.42, 0.43, 0.46), 0.55, 0.55)
-	var stone := pbr_mat("pavingstones070", 0.3, Color(0.6, 0.58, 0.52))
-	# Three rows of solar arrays: solid stands (crouch cover) + tilted deco panels
+	panel.emission = Color(0.14, 0.32, 0.7)
+	panel.emission_energy_multiplier = 0.95  # solar glass sheen, reads at range
+	var cell := mat(Color(0.04, 0.06, 0.13), 0.25, 0.6)  # mullions between cells
+	var stand := mat(Color(0.4, 0.41, 0.45), 0.55, 0.55)
+	var stone := pbr_mat("pavingstones070", 0.3, Color(0.62, 0.6, 0.54))
+	# Ground pad: the footprint reads as a paved solar farm, not bare terrain
+	# (every district lays its own floor; solar's was missing). Trim border too.
+	deco_box(Vector3(s * 2, 0.06, s * 2), c + Vector3(0, 0.03, 0), stone)
+	deco_box(Vector3(s * 2 + 0.3, 0.1, 0.3), c + Vector3(0, 0.05, -s), stand)
+	deco_box(Vector3(s * 2 + 0.3, 0.1, 0.3), c + Vector3(0, 0.05, s), stand)
+	# Three rows of tilted solar arrays. Each: a solid stand (crouch cover), a
+	# torque-tube spine, the tilted panel with a cell-grid mullion cross, and a
+	# rear support strut — so they read as real arrays, not floating slabs.
 	for row in 3:
 		var z := -s * 0.6 + row * s * 0.6
 		for i in 4:
 			var p := c + Vector3(-s * 0.75 + i * s * 0.5, 0, z)
 			solid_box(Vector3(3.6, 1.1, 0.4), p + Vector3(0, 0.55, 0), stand)
-			var top := deco_box(Vector3(3.8, 0.08, 2.6), p + Vector3(0, 1.35, -0.6), panel)
+			deco_box(Vector3(3.9, 0.16, 0.16), p + Vector3(0, 1.12, 0), stand)  # torque tube
+			var ctr := p + Vector3(0, 1.35, -0.6)
+			var top := deco_box(Vector3(3.8, 0.08, 2.6), ctr, panel)
 			top.rotation.x = -0.5
+			# Mullion cross dividing the glass into cells (shares the panel tilt)
+			var mx := deco_box(Vector3(3.82, 0.09, 0.06), ctr + Vector3(0, 0.01, 0), cell)
+			mx.rotation.x = -0.5
+			var mz := deco_box(Vector3(0.06, 0.09, 2.62), ctr + Vector3(0, 0.01, 0), cell)
+			mz.rotation.x = -0.5
+			var strut := deco_box(Vector3(0.12, 1.5, 0.12), p + Vector3(0, 1.35, -1.5), stand)
+			strut.rotation.x = 0.5
 			if i == 1:
 				add_loot_spawn(p + Vector3(0, 0.5, 1.2))
 	# Pavilion: 4 columns + roof, open all sides
