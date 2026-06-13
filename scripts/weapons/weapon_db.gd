@@ -48,6 +48,7 @@ static func all() -> Array[Dictionary]:
 			"reload_time": 2.8, "auto": false,
 			"range_full": 999.0, "range_zero": 999.0, "falloff_min": 1.0,
 			"headshot_mult": 1.9, "ads_fov": 24.0,
+			"scope": true,
 			"tracer_color": Color(1.0, 0.85, 0.35),
 			"sound": "res://audio/shot_sniper.wav",
 			"tint": Color(0.9, 0.72, 0.25),

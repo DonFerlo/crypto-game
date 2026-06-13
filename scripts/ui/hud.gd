@@ -33,6 +33,7 @@ var _ammo_label: Label
 var _reload_label: Label
 var _pot_label: Label
 var _crosshair: Control
+var _scope: Control
 var _crosshair_hot := false
 var _kill_flash := 0.0
 var _hitmarker: Label
@@ -102,6 +103,9 @@ func _process(delta: float) -> void:
 	_update_scoreboard()
 	_update_fps(delta)
 	_crosshair.queue_redraw()
+	_scope.visible = mm.player.scoped and mm.player.alive
+	if _scope.visible:
+		_scope.queue_redraw()
 
 # --- Per-frame state --------------------------------------------------------
 
@@ -204,6 +208,13 @@ func _build() -> void:
 	_crosshair.draw.connect(_draw_crosshair)
 	root.add_child(_crosshair)
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+
+	_scope = Control.new()
+	_scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope.draw.connect(_draw_scope)
+	root.add_child(_scope)
+	_scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scope.visible = false
 
 	_hitmarker = _label("", 26, Color(1, 1, 1, 0))
 	root.add_child(_hitmarker)
@@ -647,16 +658,34 @@ func _draw_crosshair() -> void:
 	var spread_px := 6.0 + w._current_spread_rad(w.current_def()) * 600.0 + _kill_flash * 10.0
 	var col := Color(1.0, 0.25, 0.2, 0.95) if _crosshair_hot else Color(1, 1, 1, 0.9)
 	var seg := 7.0
-	if mm.player.intent_aim and w.current_def().id == "sniper":
-		# Sniper scope: circle + cross
-		var scope_col := Color(0.8, 0.1, 0.1, 0.9) if _crosshair_hot else Color(0, 0, 0, 0.9)
-		_crosshair.draw_arc(Vector2.ZERO, 60.0, 0, TAU, 48, scope_col, 3.0)
-		_crosshair.draw_line(Vector2(-60, 0), Vector2(60, 0), scope_col, 1.5)
-		_crosshair.draw_line(Vector2(0, -60), Vector2(0, 60), scope_col, 1.5)
-		return
+	if mm.player.scoped:
+		return  # full scope overlay owns the screen
 	for dir in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		_crosshair.draw_line(dir * spread_px, dir * (spread_px + seg), col, 2.0)
 	_crosshair.draw_circle(Vector2.ZERO, 1.5, col)
+
+func _draw_scope() -> void:
+	var s := _scope.size
+	var c := s / 2.0
+	var r := minf(s.x, s.y) * 0.42
+	var black := Color(0.01, 0.01, 0.02, 0.99)
+	# Blacked-out surround: one fat annulus stroke from the scope edge out
+	# past the screen corners (cheaper than masking).
+	var outer := s.length()
+	_scope.draw_arc(c, r + outer / 2.0, 0, TAU, 96, black, outer)
+	# Scope ring + cyan accent
+	_scope.draw_arc(c, r, 0, TAU, 96, Color(0.05, 0.05, 0.07), 6.0)
+	_scope.draw_arc(c, r - 5.0, 0, TAU, 96, Color(UiKit.CYAN, 0.4), 2.0)
+	# Reticle: hairline cross + mil ticks
+	var ret := Color(0, 0, 0, 0.9)
+	_scope.draw_line(c - Vector2(r, 0), c + Vector2(r, 0), ret, 1.5)
+	_scope.draw_line(c - Vector2(0, r), c + Vector2(0, r), ret, 1.5)
+	for frac: float in [0.25, 0.5, 0.75]:
+		var t := r * frac
+		for off: Vector2 in [Vector2(t, 0), Vector2(-t, 0), Vector2(0, t), Vector2(0, -t)]:
+			var perp := Vector2(off.y, off.x).normalized() * 7.0
+			_scope.draw_line(c + off - perp, c + off + perp, ret, 1.5)
+	_scope.draw_circle(c, 2.0, Color(UiKit.CYAN, 0.9))
 
 func _draw_dmg_ring() -> void:
 	if not mm.player.alive:

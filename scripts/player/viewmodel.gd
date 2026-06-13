@@ -37,6 +37,13 @@ func _on_fired() -> void:
 	_kick_z = 0.07
 	_kick_pitch = 0.09
 
+## Clear transient animation state so a respawn doesn't pop mid-bob.
+func reset() -> void:
+	_bob_phase = 0.0
+	_sway = Vector2.ZERO
+	_kick_z = 0.0
+	_kick_pitch = 0.0
+
 ## Where tracers/flash originate for the local player (camera-space gun tip).
 func muzzle_global() -> Vector3:
 	return _mount.global_position - _mount.global_transform.basis.z * 0.45

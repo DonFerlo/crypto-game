@@ -90,6 +90,8 @@ var weapons: WeaponManager
 var model: Node3D
 var cam_pivot: Node3D
 var camera: Camera3D
+var gun_mount: Node3D
+var viewmodel: FPViewmodel
 var _base_fov := 75.0
 var _collider: CollisionShape3D
 var _capsule: CapsuleShape3D
@@ -130,8 +132,6 @@ func _build_camera() -> void:
 	viewmodel.name = "Viewmodel"
 	camera.add_child(viewmodel)
 
-var gun_mount: Node3D
-var viewmodel: FPViewmodel
 ## True while the sniper scope overlay is up (driven by camera feel).
 var scoped := false
 
@@ -410,6 +410,8 @@ func _animate(delta: float) -> void:
 
 func _update_camera_feel(delta: float) -> void:
 	var d := weapons.current_def()
+	scoped = intent_aim and bool(d.get("scope", false)) \
+		and camera.fov < float(d.ads_fov) + 8.0
 	var target_fov := _base_fov
 	if intent_aim:
 		target_fov = float(d.ads_fov)
@@ -481,6 +483,8 @@ func respawn(at: Transform3D) -> void:
 		model.rotation = Vector3.ZERO
 		model.position = Vector3.ZERO
 	weapons.refill_all()
+	if viewmodel:
+		viewmodel.reset()
 	vitals_changed.emit()
 
 func start_overdrive(duration: float) -> void:
