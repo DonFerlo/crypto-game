@@ -296,6 +296,64 @@ func tropic_hut(c: Vector3, size: Vector3, yaw: float, wall_mat: Material,
 	if enterable:
 		interior_pass(c, Vector3(w - 0.6, wall_h, d - 0.6), yaw, style)
 
+# ---------------------------------------------------------------------------
+# Organic cover vocabulary (shared by the tropical maps). Cover that reads as a
+# real rock formation / crate stack / terrain spine, never a bare colored slab.
+# ---------------------------------------------------------------------------
+
+## A natural rock outcrop that fully hides a standing player. The collision box is
+## INVISIBLE and kept smaller than the boulders piled around it, so the silhouette
+## is all rounded rock. `rock_mat` skins the crags/boulders to the biome.
+func rock_cover(p: Vector3, rock_mat: Material, rng: RandomNumberGenerator) -> void:
+	var h := rng.randf_range(2.0, 2.6)
+	collider_box(Vector3(1.6, h, 1.6), p + Vector3(0, h * 0.5, 0), rng.randf() * TAU)
+	glb_prop("crag_a" if rng.randf() < 0.5 else "crag_b", p + Vector3(0, -0.3, 0),
+		h + rng.randf_range(0.3, 0.9), rng.randf() * TAU, rock_mat)
+	var n := rng.randi_range(3, 4)
+	for i in n:
+		var ang := TAU * i / n + rng.randf_range(-0.4, 0.4)
+		var rad := rng.randf_range(0.7, 1.1)
+		glb_prop("boulder_a" if i % 2 == 0 else "boulder_b",
+			p + Vector3(cos(ang) * rad, -0.2, sin(ang) * rad),
+			rng.randf_range(2.4, 3.4), rng.randf() * TAU, rock_mat)
+
+## A stack of crates (two side by side + one on top): chest/standing cover.
+func crate_stack(p: Vector3, rng: RandomNumberGenerator, tint := Color(0.8, 0.72, 0.5)) -> void:
+	var yaw := rng.randf() * TAU
+	crate_prop(p + Vector3(-0.7, 0, 0).rotated(Vector3.UP, yaw), 1.4, yaw, tint)
+	crate_prop(p + Vector3(0.8, 0, 0.2).rotated(Vector3.UP, yaw), 1.3, yaw + 0.15, tint)
+	crate_prop(p + Vector3(-0.1, 1.4, 0.1).rotated(Vector3.UP, yaw), 1.2, yaw + 0.3, tint)
+
+## A natural ridge spine along a radial direction `d` (unit XZ), from radius
+## `r0` to `r1`, ~4m tall and solid (blocks standing LOS + movement), wrapped in
+## crags (rocky) or trees+bushes (jungle) so the collision core is never the
+## silhouette. Snakes sideways so it reads as terrain, not a wall. Used to break
+## cross-map sightlines between districts while leaving routes around the ends.
+func ridge_wall(d: Vector3, r0: float, r1: float, rock_mat: Material,
+		hedge_mat: Material, rng: RandomNumberGenerator, step := 7.0,
+		h_min := 3.4, h_max := 4.4) -> void:
+	var perp := d.cross(Vector3.UP)
+	var base_yaw := atan2(d.x, d.z)
+	var r := r0
+	while r < r1:
+		var snake := sin(r * 0.22) * 3.0 + rng.randf_range(-1.0, 1.0)
+		var p := seat(d * r + perp * snake)
+		var rocky := rng.randf() < 0.5
+		var h := rng.randf_range(h_min, h_max)
+		var yaw := base_yaw + rng.randf_range(-0.25, 0.25)
+		# The snaking, rock/jungle-textured solid box IS the visual; a GLB wrap goes
+		# only on ~every 2nd segment (perf: a crag/tree per segment is hundreds of
+		# extra draw calls across a 400m map of ridges).
+		solid_box(Vector3(3.4, h, 6.4), p + Vector3(0, h * 0.5, 0),
+			rock_mat if rocky else hedge_mat, yaw)
+		if int(r / step) % 2 == 0:
+			if rocky:
+				glb_prop("crag_a" if rng.randf() < 0.5 else "crag_b", p + Vector3(0, -0.3, 0),
+					h * rng.randf_range(1.05, 1.3), rng.randf() * TAU, rock_mat)
+			else:
+				glb_prop("jungle_tree", p, rng.randf_range(1.3, 1.7), rng.randf() * TAU)
+		r += step
+
 ## Slow-drifting glowing motes filling the air over the playfield — gives the
 ## atmosphere substance and catches the map's accent color. One cheap
 ## GPUParticles field (a couple hundred additive billboards), web-safe.

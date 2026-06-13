@@ -377,31 +377,13 @@ func _cover(rng: RandomNumberGenerator) -> void:
 				cover_low(p + Vector3(-1.2, 0, 0.4), rng.randf() * TAU, _rock)
 
 
-## A natural rock outcrop that fully hides a standing player. The collision box
-## is INVISIBLE and kept smaller than the boulders piled around it, so the
-## silhouette is all rounded rock — never a bare slab.
+## Thin wrappers over the shared BrMapKit cover helpers (skin rocks with _rock).
 func _rock_cover(p: Vector3, rng: RandomNumberGenerator) -> void:
-	var h := rng.randf_range(2.0, 2.6)
-	collider_box(Vector3(1.6, h, 1.6), p + Vector3(0, h * 0.5, 0), rng.randf() * TAU)
-	# A tall crag centerpiece + a ring of boulders overlapping it and each other.
-	glb_prop("crag_a" if rng.randf() < 0.5 else "crag_b", p + Vector3(0, -0.3, 0),
-		h + rng.randf_range(0.3, 0.9), rng.randf() * TAU, _rock)
-	var n := rng.randi_range(3, 4)
-	for i in n:
-		var ang := TAU * i / n + rng.randf_range(-0.4, 0.4)
-		var rad := rng.randf_range(0.7, 1.1)
-		glb_prop("boulder_a" if i % 2 == 0 else "boulder_b",
-			p + Vector3(cos(ang) * rad, -0.2, sin(ang) * rad),
-			rng.randf_range(2.4, 3.4), rng.randf() * TAU, _rock)
+	rock_cover(p, _rock, rng)
 
 
-## A stack of crates: a couple side by side with one on top — chest/standing cover.
 func _crate_stack(p: Vector3, rng: RandomNumberGenerator) -> void:
-	var yaw := rng.randf() * TAU
-	var tint := Color(0.8, 0.72, 0.5)
-	crate_prop(p + Vector3(-0.7, 0, 0).rotated(Vector3.UP, yaw), 1.4, yaw, tint)
-	crate_prop(p + Vector3(0.8, 0, 0.2).rotated(Vector3.UP, yaw), 1.3, yaw + 0.15, tint)
-	crate_prop(p + Vector3(-0.1, 1.4, 0.1).rotated(Vector3.UP, yaw), 1.2, yaw + 0.3, tint)
+	crate_stack(p, rng)
 
 
 ## Palms, jungle trees, ferns, bamboo, driftwood — a dense perimeter belt (no

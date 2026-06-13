@@ -28,7 +28,10 @@ func _ready() -> void:
 	p.arena = map
 	p.fall_damage_enabled = true
 	add_child(p)
-	p.set_character_model(CharacterFactory.selected())
+	# DUELVERSE_NOCHAR skips the (heavy) character model so a perf probe measures
+	# the MAP cost alone, isolated from the 45k-vert mascot glb.
+	if OS.get_environment("DUELVERSE_NOCHAR") == "":
+		p.set_character_model(CharacterFactory.selected())
 	p.start_drop(Vector3(0, map.drop_height, 0))
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	# DUELVERSE_AUTOQUIT=<s>: perf probe — run for <s> seconds then report the avg

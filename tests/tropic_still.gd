@@ -36,14 +36,25 @@ func _v(s: String) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
+var _frames := 0
+var _accum := 0.0
+
+
 func _process(delta: float) -> void:
 	t += delta
-	if t < 1.2:
+	if t < 0.8:
+		return
+	# After settling, average frame time over 90 frames at this fixed camera so
+	# perf is deterministic (unlike the free-roam probe). Reports draw calls + fps.
+	_frames += 1
+	_accum += delta
+	if _frames < 90:
 		return
 	var name := OS.get_environment("DV_NAME")
 	if name == "":
 		name = "still"
-	var path := "/tmp/dv_tropic_%s.png" % name
-	get_viewport().get_texture().get_image().save_png(path)
-	print("[still] saved ", path)
+	get_viewport().get_texture().get_image().save_png("/tmp/dv_tropic_%s.png" % name)
+	var calls := RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	print("[still] %s  draw_calls=%d  avg_fps=%.1f" % [name, calls, _frames / _accum])
 	get_tree().quit()
