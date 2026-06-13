@@ -136,7 +136,6 @@ func _build_camera() -> void:
 var scoped := false
 
 var _land_dip := 0.0
-var _was_on_floor := true
 var _head_bob_phase := 0.0
 
 ## Returns true only for the local human player — the one body that should be
