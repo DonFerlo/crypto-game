@@ -7,6 +7,8 @@ extends CanvasLayer
 ## human/fighters/kills/zone/phase/spectate_next/return_to_menu.
 var mm: Node
 var _alive_label: Label
+var _minimap: Control
+var _minimap_tex: TextureRect
 var _kills_label: Label
 var _zone_label: Label
 var _banner: Label
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_spectate_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_spectate_label.position = Vector2(-140, -60)
 	add_child(_spectate_label)
+	_build_minimap()
 	if mm.human:
 		mm.human.vitals_changed.connect(_refresh_vitals)
 		mm.human.items_changed.connect(_refresh_vitals)
@@ -113,6 +116,76 @@ func _refresh_inventory() -> void:
 	_inv_label.text = " ".join(parts)
 	_inv_label.add_theme_color_override("font_color",
 		BrLoot.RARITY_COLORS[w.rarity[w.current]])
+
+# --- minimap (spec §12) -------------------------------------------------------
+# One frozen top-down ortho render of the map (UPDATE_ONCE = zero per-frame
+# cost) + an overlay drawing only self and the zone rings. No enemy blips.
+
+const MINIMAP_PX := 190.0
+
+func _build_minimap() -> void:
+	var map_size: float = mm.map.map_size
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 256)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = map_size
+	cam.near = 5.0
+	cam.far = 130.0  # camera at y=120 sees down to y=-10; airborne droppers don't
+	vp.add_child(cam)
+	cam.position = Vector3(0, 120, 0)
+	cam.basis = Basis.looking_at(Vector3.DOWN, Vector3.FORWARD)
+	var frame := PanelContainer.new()
+	frame.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	frame.position = Vector2(14, 14)
+	frame.add_theme_stylebox_override("panel",
+		UiKit.flat_style(Color(0.02, 0.03, 0.08, 0.65), UiKit.CYAN, 1, 6))
+	add_child(frame)
+	_minimap_tex = TextureRect.new()
+	_minimap_tex.clip_contents = true  # zone rings stay inside the frame
+	_minimap_tex.texture = vp.get_texture()
+	_minimap_tex.custom_minimum_size = Vector2(MINIMAP_PX, MINIMAP_PX)
+	_minimap_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.add_child(_minimap_tex)
+	_minimap = MinimapOverlay.new()
+	_minimap.hud = self
+	_minimap_tex.add_child(_minimap)
+	_minimap.set_anchors_preset(Control.PRESET_FULL_RECT)
+
+func minimap_uv(world: Vector3) -> Vector2:
+	var map_size: float = mm.map.map_size
+	return (Vector2(world.x, world.z) / map_size + Vector2(0.5, 0.5)) \
+		* MINIMAP_PX
+
+class MinimapOverlay:
+	extends Control
+	var hud: BrHud
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var mm: Node = hud.mm
+		# Zone rings: current (violet) + next (white) once the zone is live
+		if mm.zone and mm.zone.config and mm.zone.radius < mm.map.map_size:
+			var scale_f: float = BrHud.MINIMAP_PX / mm.map.map_size
+			draw_arc(hud.minimap_uv(mm.zone.center), mm.zone.radius * scale_f,
+				0, TAU, 48, Color(0.6, 0.35, 1.0, 0.9), 2.0)
+			if mm.zone.next_radius > 0.5 and mm.zone.next_radius < mm.zone.radius:
+				draw_arc(hud.minimap_uv(mm.zone.next_center),
+					mm.zone.next_radius * scale_f, 0, TAU, 48,
+					Color(1, 1, 1, 0.7), 1.0)
+		# Self: a heading triangle
+		if mm.human and mm.human.alive:
+			var p: Vector2 = hud.minimap_uv(mm.human.global_position)
+			var yaw: float = mm.human.look_yaw
+			var fwd := Vector2(-sin(yaw), -cos(yaw))
+			var side := Vector2(-fwd.y, fwd.x)
+			draw_colored_polygon(PackedVector2Array([
+				p + fwd * 7.0, p - fwd * 3.5 + side * 4.0,
+				p - fwd * 3.5 - side * 4.0]), UiKit.SOLANA)
 
 func show_stake_banner(entry_fee: float) -> void:
 	_banner.text = "STAKED MATCH — ◎%.2f ENTRY" % entry_fee
