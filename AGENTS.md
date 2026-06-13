@@ -8,6 +8,10 @@ Design specs in `docs/superpowers/specs/`, implementation plans in
 Premium 3D quality is a core requirement: before changing maps, characters,
 weapons, props, or generated art, read
 `docs/superpowers/specs/2026-06-12-premium-3d-art-direction.md`.
+For urban blocks or terrain with height, also read
+`docs/superpowers/specs/2026-06-13-cities-and-relief-guide.md`
+(ReliefTerrain heightfields, district grammar, pads; live demo in
+`tests/relief_demo.gd`).
 
 ## Toolchain (nothing is on PATH)
 

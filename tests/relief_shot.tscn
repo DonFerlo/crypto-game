@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://dv_relief_shot0"]
+
+[ext_resource type="Script" path="res://tests/relief_shot.gd" id="1"]
+
+[node name="ReliefShot" type="Node3D"]
+script = ExtResource("1")
