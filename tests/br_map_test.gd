@@ -5,20 +5,8 @@ extends Node3D
 
 var fails := 0
 
-class StubBrMap:
-	extends BrMapKit
-	func _ready() -> void:
-		map_size = 60.0
-		build_ground(mat(Color(0.3, 0.3, 0.32)))
-		build_water_boundary()
-		solid_box(Vector3(6, 3, 6), Vector3(10, 1.5, 0), mat(Color(0.5, 0.4, 0.3)))
-		add_loot_spawn(Vector3(0, 0.5, 0))
-		add_loot_spawn(Vector3(10, 3.5, 0))  # on the box roof
-		add_spawn(Vector3(0, 0.2, 5), Vector3.ZERO)
-		bake_navmesh()
-
 func _make_map() -> BrMapKit:
-	return StubBrMap.new()
+	return NeonBasin.new()
 
 func _ready() -> void:
 	var map := _make_map()
@@ -38,6 +26,13 @@ func _ready() -> void:
 	_check("all loot spawns above ground (%d/%d)"
 		% [grounded, map.loot_spawn_points.size()],
 		grounded == map.loot_spawn_points.size())
+	_check("basin has plenty of loot spawns (got %d)" % map.loot_spawn_points.size(),
+		map.loot_spawn_points.size() >= 12)  # raised to 80 in Task 6
+	var in_bounds := true
+	for p: Vector3 in map.loot_spawn_points:
+		if absf(p.x) > map.map_size * 0.5 or absf(p.z) > map.map_size * 0.5:
+			in_bounds = false
+	_check("loot spawns inside playable square", in_bounds)
 	if fails == 0:
 		print("[br-map] PASS")
 		get_tree().quit(0)

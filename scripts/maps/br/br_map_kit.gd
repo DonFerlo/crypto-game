@@ -63,3 +63,62 @@ func bake_navmesh() -> void:
 	nav_region.navigation_mesh = nm
 	add_child(nav_region)
 	nav_region.bake_navigation_mesh(false)
+
+# ---------------------------------------------------------------------------
+# District builders (spec §2: shared by Neon Basin and Duelverse Island).
+# Each takes a ground-level center, a footprint half-extent `s`, and a seeded
+# rng; authors its own loot spawns. Palettes mirror the source duel arenas.
+# ---------------------------------------------------------------------------
+
+## Dense CQB downtown block: two enterable shops with roof access, three
+## window-shader towers, alley cover, neon signage. Hottest drop.
+func district_neon_core(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var street := pbr_mat("asphalt010", 0.3, Color(0.55, 0.58, 0.62))
+	var facade := pbr_mat("concrete034", 0.35, Color(0.5, 0.52, 0.58))
+	var trim := mat(Color(0.1, 0.11, 0.13), 0.5, 0.4)
+	deco_box(Vector3(s * 2, 0.04, s * 2), c + Vector3(0, 0.02, 0), street)
+	# Three towers (sealed, window shaders, sign on the tallest)
+	for t in [[Vector3(-s * 0.55, 0, -s * 0.55), 22.0, Color(0.1, 0.9, 0.8)],
+			[Vector3(s * 0.6, 0, -s * 0.4), 16.0, Color(0.9, 0.3, 0.8)],
+			[Vector3(s * 0.5, 0, s * 0.6), 19.0, Color(0.3, 0.6, 1.0)]]:
+		var pos: Vector3 = c + t[0]
+		var h: float = t[1]
+		solid_box(Vector3(7, h, 7), pos + Vector3(0, h * 0.5, 0), facade)
+		for face in 4:
+			var yaw := face * PI * 0.5
+			deco_box(Vector3(6.4, h - 2.0, 0.1),
+				pos + Vector3(0, h * 0.5, -3.56).rotated(Vector3.UP, yaw),
+				window_mat(t[2], Vector2(5, int(h / 2.2)), 0.4, rng.randf() * 10.0), yaw)
+		deco_box(Vector3(7.4, 0.6, 7.4), pos + Vector3(0, h + 0.3, 0), trim)
+	neon_sign("BASIN", c + Vector3(-s * 0.55, 23.5, -s * 0.55), Color(0.1, 0.9, 0.8))
+	# Two enterable shops: 3 walls + doorway gap front, flat roof + stair up
+	for shop in [[Vector3(-s * 0.5, 0, s * 0.45), 0.0], [Vector3(0, 0, -s * 0.1), PI]]:
+		var p: Vector3 = c + shop[0]
+		var yaw: float = shop[1]
+		panel_wall(Vector3(10, 3.4, 0.4), p + Vector3(0, 1.7, -4).rotated(Vector3.UP, yaw),
+			facade, trim, yaw)
+		for side in [-1.0, 1.0]:
+			panel_wall(Vector3(0.4, 3.4, 8), p + Vector3(side * 5, 1.7, 0)
+				.rotated(Vector3.UP, yaw), facade, trim, yaw)
+		# Front: two wall stubs leaving a 2.4m doorway
+		for side in [-1.0, 1.0]:
+			solid_box(Vector3(3.8, 3.4, 0.4), p + Vector3(side * 3.1, 1.7, 4)
+				.rotated(Vector3.UP, yaw), facade, yaw)
+		solid_box(Vector3(10.4, 0.4, 8.8), p + Vector3(0, 3.6, 0).rotated(Vector3.UP, yaw),
+			facade, yaw)
+		railing(9.6, p + Vector3(0, 3.8, -4.1).rotated(Vector3.UP, yaw), yaw, trim,
+			Color(0.1, 0.9, 0.8))
+		stairway(p + Vector3(6.2, 0, 3.4).rotated(Vector3.UP, yaw), yaw, 8, 0.45, 0.9,
+			1.6, facade, trim)
+		wall_light(p + Vector3(0, 3.0, 3.8).rotated(Vector3.UP, yaw), yaw,
+			Color(0.95, 0.9, 0.8))
+		loot_cluster(p, 4, 3.0, rng)
+		add_loot_spawn(p + Vector3(0, 4.0, 0))  # roof
+	# Alley cover
+	cover_mid(c + Vector3(0, 0, s * 0.55), 0.3, trim)
+	cover_low(c + Vector3(-s * 0.2, 0, 0), -0.4, trim)
+	l_wall(c + Vector3(s * 0.15, 0, s * 0.2), rng.randf() * TAU, facade)
+	for i in 3:
+		crate_prop(c + Vector3(rng.randf_range(-s * 0.3, s * 0.3), 0,
+			rng.randf_range(-s * 0.3, s * 0.3)), 1.3, rng.randf() * TAU)
+	loot_cluster(c, 8, s * 0.7, rng)
