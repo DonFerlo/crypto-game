@@ -24,6 +24,12 @@ const HEAD_HEIGHT := 1.32
 const EYE_STAND := 1.6
 const EYE_CROUCH := 1.05
 
+# Fall damage (BR maps only — flag stays false in duels). Impact speed maps
+# linearly to damage between the two thresholds; 15 m/s ≈ a 6 m drop.
+const FALL_MIN_SPEED := 15.0
+const FALL_MAX_SPEED := 30.0
+const FALL_MAX_DAMAGE := 70.0
+
 ## Who drives this body: LOCAL gathers device input (offline player and the
 ## client's own predicted body), DRIVEN gets intents written externally each
 ## tick (bot brain or server applying a remote client's input), PUPPET is a
@@ -54,6 +60,10 @@ var intent_aim := false
 
 var look_yaw := 0.0
 var look_pitch := 0.0
+
+var fall_damage_enabled := false
+var _was_airborne := false
+var _peak_fall_speed := 0.0
 
 var _coyote := 0.0
 var _sliding := false
@@ -98,16 +108,32 @@ func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.fov = _base_fov
 	camera.near = 0.05
+	camera.cull_mask &= ~(1 << 1)  # don't render layer 2: the player's own body
 	cam_pivot.add_child(camera)
 	camera.current = true
 
 var gun_mount: Node3D
+
+## Returns true only for the local human player — the one body that should be
+## invisible to its own FP camera (layer 2) while remaining visible to opponents.
+func _hide_from_own_camera() -> bool:
+	return control_mode == ControlMode.LOCAL and not is_bot
+
+## Recursively moves all VisualInstance3D nodes in the subtree to the given
+## render layer bitmask. Used to push/pull the local body between layer 1 and 2.
+func _set_layer_recursive(n: Node, layer: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = layer
+	for c in n.get_children():
+		_set_layer_recursive(c, layer)
 
 func set_character_model(m: Node3D) -> void:
 	if model:
 		model.queue_free()
 	model = m
 	add_child(model)
+	if _hide_from_own_camera():
+		_set_layer_recursive(model, 2)
 	gun_mount = Node3D.new()
 	gun_mount.name = "GunMount"
 	gun_mount.position = Vector3(0.12, 0.86, -0.48)
@@ -119,7 +145,10 @@ func set_character_model(m: Node3D) -> void:
 func _refresh_gun() -> void:
 	for c in gun_mount.get_children():
 		c.queue_free()
-	gun_mount.add_child(CharacterFactory.gun(weapons.current_def()))
+	var g := CharacterFactory.gun(weapons.current_def())
+	gun_mount.add_child(g)
+	if _hide_from_own_camera():
+		_set_layer_recursive(g, 2)
 
 func _gun_kick() -> void:
 	if not gun_mount:
