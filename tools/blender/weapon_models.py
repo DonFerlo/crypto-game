@@ -62,8 +62,8 @@ def gun_mats():
         "rubber": mat("Rubber", (0.035, 0.035, 0.042), rough=0.95),
         "wood": mat("Wood", (0.23, 0.115, 0.045), rough=0.55),
         # Accent/Cell are tinted at runtime by CharacterFactory (def.tint)
-        "accent": mat("Accent", (0.9, 0.9, 0.9), rough=0.5, emission=(1, 1, 1), e_str=2.0),
-        "cell": mat("Cell", (0.9, 0.9, 0.9), rough=0.4, emission=(1, 1, 1), e_str=3.0),
+        "accent": mat("Accent", (0.9, 0.9, 0.9), rough=0.5, emission=(1, 1, 1), e_str=1.3),
+        "cell": mat("Cell", (0.9, 0.9, 0.9), rough=0.4, emission=(1, 1, 1), e_str=1.8),
         "optic": mat("Optic", (0.04, 0.07, 0.09), rough=0.08, metal=0.3),
     }
 
