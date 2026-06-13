@@ -21,6 +21,8 @@ const COYOTE_TIME := 0.1
 const SLIDE_IMPULSE := 10.5
 const SLIDE_FRICTION := 7.0
 const HEAD_HEIGHT := 1.32
+const EYE_STAND := 1.6
+const EYE_CROUCH := 1.05
 
 ## Who drives this body: LOCAL gathers device input (offline player and the
 ## client's own predicted body), DRIVEN gets intents written externally each
@@ -63,7 +65,6 @@ var arena: MapBase = null
 var weapons: WeaponManager
 var model: Node3D
 var cam_pivot: Node3D
-var spring: SpringArm3D
 var camera: Camera3D
 var _base_fov := 75.0
 var _collider: CollisionShape3D
@@ -92,19 +93,12 @@ func _build_body() -> void:
 func _build_camera() -> void:
 	cam_pivot = Node3D.new()
 	cam_pivot.name = "CamPivot"
-	cam_pivot.position = Vector3(0, 1.6, 0)
+	cam_pivot.position = Vector3(0, EYE_STAND, 0)
 	add_child(cam_pivot)
-	spring = SpringArm3D.new()
-	spring.spring_length = 3.2
-	spring.position = Vector3(0.75, 0.25, 0)
-	spring.collision_mask = 1
-	spring.margin = 0.12
-	cam_pivot.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = _base_fov
 	camera.near = 0.05
-	spring.add_child(camera)
-	camera.position = Vector3(0, 0, 0)
+	cam_pivot.add_child(camera)
 	camera.current = true
 
 var gun_mount: Node3D
@@ -301,16 +295,15 @@ func _animate(delta: float) -> void:
 	model.rotation.x = lerpf(model.rotation.x, intent_move.y * 0.05, 10.0 * delta)
 
 func _update_camera_feel(delta: float) -> void:
+	var d := weapons.current_def()
 	var target_fov := _base_fov
 	if intent_aim:
-		target_fov = weapons.current_def().ads_fov
+		target_fov = float(d.ads_fov)
 	elif _horizontal_speed() > WALK_SPEED + 0.5:
 		target_fov = _base_fov + 7.0
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
-	var target_x := 0.75 if not intent_aim else 0.55
-	spring.position.x = lerpf(spring.position.x, target_x, 10.0 * delta)
-	var target_len := 3.2 if not intent_aim else 1.6
-	spring.spring_length = lerpf(spring.spring_length, target_len, 10.0 * delta)
+	var eye_y := EYE_CROUCH if (intent_crouch or _sliding) else EYE_STAND
+	cam_pivot.position.y = lerpf(cam_pivot.position.y, eye_y, 10.0 * delta)
 
 func apply_recoil(pitch_kick: float, yaw_kick: float) -> void:
 	look_pitch = clampf(look_pitch + pitch_kick, -1.35, 1.35)
