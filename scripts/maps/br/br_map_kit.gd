@@ -163,16 +163,21 @@ func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 	# The shelf: solid block with a walkable top
 	solid_box(Vector3(s * 2, h, s * 1.7), c + Vector3(0, h * 0.5, 0), ice)
 	deco_box(Vector3(s * 2 + 0.4, 0.5, s * 1.7 + 0.4), c + Vector3(0, h + 0.25, 0), dark)
-	# Two long access ramps on opposite faces (south + west). No railings in
-	# v1 — revisit if the screenshots make the edges read poorly.
-	for r in [[Vector3(0, 0, s * 0.85 + 14.0), 0.0], [Vector3(-s - 14.0, 0, 0), PI * 0.5]]:
+	# Two long access ramps on opposite faces (south + west). Each climbs
+	# along local -Z from a ground point 28m out, topping out just past the
+	# shelf lip so the navmesh stitches. No railings in v1 — revisit if the
+	# screenshots make the edges read poorly.
+	for r in [[Vector3(0, 0, s * 0.85 + 28.0), 0.0], [Vector3(-s - 28.0, 0, 0), -PI * 0.5]]:
 		var base: Vector3 = c + r[0]
 		var yaw: float = r[1]
-		var ramp := solid_box(Vector3(4.0, 0.5, 30.5), Vector3.ZERO, dark, yaw)
-		ramp.position = base + Vector3(0, h * 0.5, -14.0).rotated(Vector3.UP, yaw)
+		var ramp := solid_box(Vector3(4.0, 0.5, 31.5), Vector3.ZERO, dark, yaw)
+		# Lowered so the sloped top SURFACE meets the shelf top flush (the
+		# box's half-thickness would otherwise leave a navmesh-breaking lip).
+		ramp.position = base + Vector3(0, h * 0.5 - 0.45, -14.0).rotated(Vector3.UP, yaw)
 		# Godot Euler order is YXZ: pitch applies in the already-yawed frame,
 		# so a plain rotation.x slopes the ramp toward the shelf either way.
-		ramp.rotation.x = -atan2(h, 28.0)
+		# Positive pitch raises the local -Z (shelf-side) end.
+		ramp.rotation.x = atan2(h, 28.0)
 	# Parapet cover on the top edges + comms
 	for e in [Vector3(-s * 0.7, h, -s * 0.6), Vector3(s * 0.7, h, -s * 0.6),
 			Vector3(0, h, s * 0.65)]:
@@ -181,3 +186,31 @@ func district_icy_overlook(c: Vector3, s: float, rng: RandomNumberGenerator) -> 
 	crate_prop(c + Vector3(-s * 0.3, h, s * 0.2), 1.4, 0.5, Color(0.7, 0.8, 0.9))
 	loot_cluster(c + Vector3(0, h, 0), 6, s * 0.6, rng)
 	loot_cluster(c, 4, s * 0.9, rng)  # ground level around the base
+
+## Open southern ground: tilted solar arrays as low cover rows, one pavilion,
+## scattered crates. Rotation space, long sightlines (Solar Courtyard's language).
+func district_solar_flats(c: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	var panel := mat(Color(0.08, 0.12, 0.3), 0.15, 0.8)
+	var stand := mat(Color(0.3, 0.3, 0.32), 0.6, 0.5)
+	var stone := pbr_mat("pavingstones070", 0.3, Color(0.6, 0.58, 0.52))
+	# Three rows of solar arrays: solid stands (crouch cover) + tilted deco panels
+	for row in 3:
+		var z := -s * 0.6 + row * s * 0.6
+		for i in 4:
+			var p := c + Vector3(-s * 0.75 + i * s * 0.5, 0, z)
+			solid_box(Vector3(3.6, 1.1, 0.4), p + Vector3(0, 0.55, 0), stand)
+			var top := deco_box(Vector3(3.8, 0.08, 2.6), p + Vector3(0, 1.35, -0.6), panel)
+			top.rotation.x = -0.5
+			if i == 1:
+				add_loot_spawn(p + Vector3(0, 0.5, 1.2))
+	# Pavilion: 4 columns + roof, open all sides
+	var pv := c + Vector3(s * 0.55, 0, s * 0.55)
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			column_prop(pv + Vector3(cx * 3.2, 0, cz * 3.2), 3.6, stone, stand, 0.8)
+	solid_box(Vector3(8.4, 0.45, 8.4), pv + Vector3(0, 3.85, 0), stone)
+	loot_cluster(pv, 4, 3.0, rng)
+	for i in 3:
+		crate_prop(c + Vector3(rng.randf_range(-s, s * 0.4), 0,
+			rng.randf_range(-s * 0.4, s)), 1.5, rng.randf() * TAU)
+	loot_cluster(c, 8, s * 0.8, rng)

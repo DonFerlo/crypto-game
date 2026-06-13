@@ -27,12 +27,37 @@ func _ready() -> void:
 		% [grounded, map.loot_spawn_points.size()],
 		grounded == map.loot_spawn_points.size())
 	_check("basin has plenty of loot spawns (got %d)" % map.loot_spawn_points.size(),
-		map.loot_spawn_points.size() >= 12)  # raised to 80 in Task 6
+		map.loot_spawn_points.size() >= 80)
 	var in_bounds := true
 	for p: Vector3 in map.loot_spawn_points:
 		if absf(p.x) > map.map_size * 0.5 or absf(p.z) > map.map_size * 0.5:
 			in_bounds = false
 	_check("loot spawns inside playable square", in_bounds)
+	var nav_map := map.get_world_3d().navigation_map
+	var ground_path := NavigationServer3D.map_get_path(nav_map,
+		Vector3(-60, 0.5, -55), Vector3(0, 0.5, 60), true)
+	_check("navmesh connects Foundry Yard to Solar Flats (%d pts)"
+		% ground_path.size(), ground_path.size() >= 2
+		and ground_path[ground_path.size() - 1].distance_to(Vector3(0, 0.5, 60)) < 3.0)
+	var shelf_path := NavigationServer3D.map_get_path(nav_map,
+		Vector3(0, 0.5, 30), Vector3(55, 12.5, -60), true)
+	_check("ramps connect ground to Overlook shelf",
+		shelf_path.size() >= 2
+		and shelf_path[shelf_path.size() - 1].distance_to(Vector3(55, 12.5, -60)) < 4.0)
+	# Integration: skydive a DRIVEN player onto the basin
+	var dp := DuelPlayer.new()
+	dp.is_bot = true
+	dp.control_mode = DuelPlayer.ControlMode.DRIVEN
+	dp.arena = map
+	add_child(dp)
+	dp.fall_damage_enabled = true
+	dp.start_drop(Vector3(0, map.drop_height, 0))
+	for i in 60 * 45:
+		await get_tree().physics_frame
+		if dp.move_state == DuelPlayer.MoveState.NORMAL and dp.is_on_floor():
+			break
+	_check("dropped player lands alive on the basin",
+		dp.alive and dp.move_state == DuelPlayer.MoveState.NORMAL)
 	if fails == 0:
 		print("[br-map] PASS")
 		get_tree().quit(0)
