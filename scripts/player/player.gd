@@ -171,6 +171,8 @@ func set_character_model(m: Node3D) -> void:
 func _refresh_gun() -> void:
 	for c in gun_mount.get_children():
 		c.queue_free()
+	if not weapons.has_weapon():
+		return  # unarmed in BR until first loot
 	var g := CharacterFactory.gun(weapons.current_def())
 	gun_mount.add_child(g)
 	if _hide_from_own_camera():

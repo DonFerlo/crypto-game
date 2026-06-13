@@ -18,6 +18,14 @@ var mags: Array[int] = []
 var reserves: Array[int] = []
 var current := 0
 
+## BR inventory (spec §5): in br_mode you own at most BR_SLOTS of the 4
+## weapons; rarity scales damage. Duels leave br_mode false = all owned.
+const BR_SLOTS := 2
+const RARITY_DMG := [1.0, 1.1, 1.2]  # common/rare/epic
+var br_mode := false
+var owned := [true, true, true, true]
+var rarity := [0, 0, 0, 0]
+
 var _cooldown := 0.0
 var _reloading := false
 var _reload_left := 0.0
@@ -60,8 +68,10 @@ func reload_progress() -> float:
 		return 0.0
 	return 1.0 - _reload_left / current_def().reload_time
 
-func switch_to(index: int) -> void:
-	if index == current or index < 0 or index >= defs.size():
+func switch_to(index: int, force := false) -> void:
+	if (index == current and not force) or index < 0 or index >= defs.size():
+		return
+	if br_mode and not owned[index]:
 		return
 	current = index
 	_reloading = false
@@ -81,9 +91,59 @@ func start_reload() -> void:
 
 func refill_all() -> void:
 	for i in defs.size():
+		if br_mode and not owned[i]:
+			continue
 		mags[i] = defs[i].mag
 		reserves[i] = defs[i].reserve
 	_reloading = false
+	ammo_changed.emit()
+
+# --- BR inventory -----------------------------------------------------------
+
+func enter_br_mode() -> void:
+	br_mode = true
+	owned = [false, false, false, false]
+	rarity = [0, 0, 0, 0]
+	for i in defs.size():
+		mags[i] = 0
+		reserves[i] = 0
+	ammo_changed.emit()
+
+func has_weapon() -> bool:
+	return not br_mode or owned[current]
+
+func owned_count() -> int:
+	var n := 0
+	for o: bool in owned:
+		if o:
+			n += 1
+	return n
+
+## Take a weapon from loot. Returns the dropped [index, rarity] if a swap
+## happened, [] otherwise.
+func br_take_weapon(index: int, r: int) -> Array:
+	var dropped: Array = []
+	if owned[index]:
+		rarity[index] = maxi(rarity[index], r)
+	else:
+		if owned_count() >= BR_SLOTS:
+			dropped = [current, rarity[current]]
+			owned[current] = false
+			mags[current] = 0
+			reserves[current] = 0
+		owned[index] = true
+		rarity[index] = r
+		mags[index] = defs[index].mag
+		reserves[index] = int(defs[index].reserve) / 2
+		switch_to(index, true)
+	ammo_changed.emit()
+	return dropped
+
+## Ammo loot: top up reserves for every owned weapon.
+func br_add_reserve() -> void:
+	for i in defs.size():
+		if owned[i]:
+			reserves[i] = mini(reserves[i] + int(defs[i].mag) * 2, int(defs[i].reserve))
 	ammo_changed.emit()
 
 func _process(delta: float) -> void:
@@ -105,6 +165,8 @@ func try_fire() -> bool:
 		return false
 	if owner_player.move_state != DuelPlayer.MoveState.NORMAL:
 		return false  # weapons locked during BR skydive/glide
+	if br_mode and not owned[current]:
+		return false  # unarmed
 	if mags[current] <= 0:
 		start_reload()
 		return false
@@ -170,7 +232,8 @@ func _trace_shot(origin: Vector3, dir: Vector3, d: Dictionary) -> void:
 			if damage_enabled:
 				var victim: DuelPlayer = collider
 				var dist := origin.distance_to(end_point)
-				var dmg: float = d.damage * WeaponDB.falloff(d, dist) * owner_player.damage_mult
+				var dmg: float = d.damage * WeaponDB.falloff(d, dist) \
+					* owner_player.damage_mult * RARITY_DMG[rarity[current]]
 				var headshot: bool = end_point.y > victim.global_position.y + DuelPlayer.HEAD_HEIGHT
 				if headshot:
 					dmg *= d.headshot_mult

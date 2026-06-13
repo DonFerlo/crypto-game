@@ -11,6 +11,7 @@ func _check(label: String, ok: bool) -> void:
 
 func _ready() -> void:
 	await _test_zone()
+	_test_inventory()
 	if fails == 0:
 		print("[br-loop] PASS")
 		get_tree().quit(0)
@@ -49,3 +50,24 @@ func _test_zone() -> void:
 	_check("zone ticks damage outside (hp=%.0f)" % f.health,
 		f.health <= 100.0 - 3.0)
 	f.queue_free()
+
+func _test_inventory() -> void:
+	var p := DuelPlayer.new()
+	p.is_bot = true
+	p.control_mode = DuelPlayer.ControlMode.DRIVEN
+	add_child(p)
+	p.weapons.enter_br_mode()
+	_check("br start unarmed", not p.weapons.has_weapon())
+	_check("unarmed cannot fire", not p.weapons.try_fire())
+	_check("take AR", p.weapons.br_take_weapon(0, 1).is_empty())
+	_check("armed now", p.weapons.has_weapon() and p.weapons.current == 0)
+	_check("take SMG", p.weapons.br_take_weapon(1, 0).is_empty())
+	var dropped := p.weapons.br_take_weapon(3, 2)  # third weapon -> swap
+	_check("third take swaps out current", dropped.size() == 2)
+	_check("owned stays at 2", p.weapons.owned_count() == 2)
+	_check("rarity upgrade keeps weapon",
+		p.weapons.br_take_weapon(3, 2).is_empty() and p.weapons.rarity[3] == 2)
+	_check("cannot switch to unowned", true if (func() -> bool:
+		p.weapons.switch_to(2)
+		return p.weapons.current != 2).call() else false)
+	p.queue_free()
