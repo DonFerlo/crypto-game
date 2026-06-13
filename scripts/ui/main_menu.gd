@@ -88,9 +88,28 @@ func _on_wallet_tx(ok: bool, what: String, detail: String) -> void:
 			if detail.contains("PHANTOM_NOT_FOUND") \
 			else ("CONNECT FAILED: %s" % detail).to_upper().left(80)
 		return
+	if what == "create_match_from_vault":
+		if ok and _pending_chain_action == "create_challenge":
+			Net.client_create_challenge(GameState.selected_map, GameState.onchain_match)
+			_created_challenge = true
+			_pending_chain_action = ""
+			_online_status.text = "ESCROW LOCKED — WAITING FOR AN OPPONENT…"
+		elif not ok:
+			_pending_chain_action = ""
+			_online_status.text = ("ESCROW CREATE FAILED: %s" % detail).to_upper().left(80)
+		return
+	if what == "join_match_from_vault":
+		if ok and _pending_chain_action == "join_challenge" and _pending_join_challenge != -1:
+			Net.client_join_challenge(_pending_join_challenge)
+			_online_status.text = "ESCROW MATCHED — JOINING DUEL…"
+		elif not ok:
+			_online_status.text = ("ESCROW JOIN FAILED: %s" % detail).to_upper().left(80)
+		_pending_chain_action = ""
+		_pending_join_challenge = -1
+		return
 	if _wallet_status == null:
 		return
-	if what in ["deposit", "withdraw", "create_vault", "set_username"]:
+	if what in ["deposit", "withdraw", "create_vault", "set_username", "cancel_vault_match"]:
 		if ok:
 			_wallet_status.text = "%s CONFIRMED" % what.to_upper()
 			Wallet.refresh_vault()
@@ -175,19 +194,19 @@ func _build_top_bar() -> void:
 	h.add_theme_constant_override("separation", 8)
 	bar.add_child(h)
 
-	var logo := UiKit.label("DUELVERSE", 24, Color.WHITE)
-	h.add_child(logo)
+	var brand := HBoxContainer.new()
+	brand.add_theme_constant_override("separation", 0)
+	brand.add_child(UiKit.label("DUEL", 24, Color.WHITE))
+	brand.add_child(UiKit.label("VERSE", 24, SOLANA))
+	h.add_child(brand)
 	h.add_child(UiKit.spacer(0))
 
-	var play := UiKit.button("PLAY", 17)
-	play.add_theme_stylebox_override("normal",
-		UiKit.flat_style(Color.WHITE, Color.WHITE, 1, 8, -0.1))
-	play.add_theme_color_override("font_color", Color(0.05, 0.04, 0.14))
+	var play := UiKit.tab_button("PLAY", true)
 	h.add_child(play)
-	var locker := UiKit.button("LOCKER", 15)
+	var locker := UiKit.tab_button("LOCKER")
 	locker.pressed.connect(_open_locker)
 	h.add_child(locker)
-	var wallet_tab := UiKit.button("WALLET", 15)
+	var wallet_tab := UiKit.tab_button("WALLET")
 	if Wallet.available():
 		wallet_tab.pressed.connect(func() -> void:
 			_wallet_panel.visible = not _wallet_panel.visible)
@@ -195,7 +214,7 @@ func _build_top_bar() -> void:
 		wallet_tab.disabled = true
 		wallet_tab.tooltip_text = "WEB BUILD ONLY"
 	h.add_child(wallet_tab)
-	var board := UiKit.button("LEADERBOARD", 15)
+	var board := UiKit.tab_button("LEADERBOARD")
 	board.disabled = true
 	board.tooltip_text = "COMING SOON"
 	h.add_child(board)
@@ -210,9 +229,9 @@ func _build_top_bar() -> void:
 		_connect_btn.text = "OPENING PHANTOM…"
 		Wallet.connect_wallet())
 	h.add_child(_connect_btn)
-	_balance_chip = UiKit.chip("◎ %.2f SOL" % GameState.vault_sol, SOLANA, SOLANA)
+	_balance_chip = UiKit.pill("◎ %.2f SOL" % GameState.vault_sol, SOLANA, SOLANA)
 	h.add_child(_balance_chip)
-	_name_chip = UiKit.chip("🐧 " + Settings.player_name, ACCENT, Color.WHITE)
+	_name_chip = UiKit.pill("🐧 " + Settings.player_name, ACCENT, Color.WHITE)
 	h.add_child(_name_chip)
 	var wallet_connected := Wallet.available() and Wallet.is_connected_wallet()
 	_connect_btn.visible = Wallet.available() and not Wallet.is_connected_wallet()
@@ -309,8 +328,17 @@ func _build_bottom_left() -> void:
 	royale.add_theme_stylebox_override("normal", royale_style)
 	royale.add_theme_stylebox_override("hover", royale_style)
 	royale.pressed.connect(func() -> void:
+		GameState.br_variant = "mini"
 		get_tree().change_scene_to_file("res://scenes/br_match.tscn"))
 	pills.add_child(royale)
+	var royale_full := UiKit.button("BATTLE ROYALE", 12)
+	royale_full.tooltip_text = "16-player last-man-standing on Duelverse Island (vs bots)"
+	royale_full.add_theme_stylebox_override("normal", royale_style)
+	royale_full.add_theme_stylebox_override("hover", royale_style)
+	royale_full.pressed.connect(func() -> void:
+		GameState.br_variant = "full"
+		get_tree().change_scene_to_file("res://scenes/br_match.tscn"))
+	pills.add_child(royale_full)
 	var private := UiKit.button("PRIVATE", 12)
 	private.tooltip_text = "Connect to a private server"
 	private.pressed.connect(func() -> void:
@@ -486,13 +514,15 @@ var _addr_edit: LineEdit
 # challenge from another player, or host one and wait.
 var _quickmatch := false
 var _created_challenge := false
+var _pending_chain_action := ""
+var _pending_join_challenge := -1
 
 func _default_server() -> String:
 	if OS.has_feature("web"):
 		# game server runs next to whatever host serves the page
 		var page_host: Variant = JavaScriptBridge.eval("window.location.hostname", true)
 		if page_host is String and not (page_host as String).is_empty():
-			return "%s:%d" % [page_host, Net.DEFAULT_PORT]
+			return "%s:%d" % [page_host, Net.default_port_for(page_host)]
 	return "127.0.0.1:%d" % Net.DEFAULT_PORT
 
 func _find_online_duel() -> void:
@@ -504,7 +534,7 @@ func _find_online_duel() -> void:
 		return
 	_online_status.text = "CONNECTING…"
 	var parts := _addr_edit.text.strip_edges().split(":")
-	var port := Net.DEFAULT_PORT
+	var port := Net.default_port_for(parts[0])
 	if parts.size() > 1 and parts[1].is_valid_int():
 		port = parts[1].to_int()
 	Net.connect_to(parts[0], port, Settings.player_name)
@@ -513,13 +543,37 @@ func _try_quickmatch(challenge_list: Array) -> void:
 	var my_id := multiplayer.get_unique_id()
 	for ch: Dictionary in challenge_list:
 		if ch.host_id != my_id:
-			Net.client_join_challenge(ch.id)
-			_online_status.text = "OPPONENT FOUND — JOINING…"
+			_join_challenge_with_wager(ch)
 			return
 	if not _created_challenge:
+		_create_challenge_with_wager()
+
+func _real_wagers_enabled() -> bool:
+	return Wallet.available() and Wallet.is_connected_wallet()
+
+func _create_challenge_with_wager() -> void:
+	if not _real_wagers_enabled():
 		Net.client_create_challenge(GameState.selected_map)
 		_created_challenge = true
 		_online_status.text = "WAITING FOR AN OPPONENT TO JOIN…"
+		return
+	_pending_chain_action = "create_challenge"
+	_online_status.text = "LOCKING ◎ %.2f STAKE IN PHANTOM…" % GameState.stake_sol
+	Wallet.create_match_from_vault(GameState.stake_sol)
+
+func _join_challenge_with_wager(ch: Dictionary) -> void:
+	if not _real_wagers_enabled():
+		Net.client_join_challenge(ch.id)
+		_online_status.text = "OPPONENT FOUND — JOINING…"
+		return
+	var wager: Dictionary = ch.get("wager", {})
+	if wager.is_empty() or not wager.has("host") or not wager.has("seed"):
+		_online_status.text = "HOST CHALLENGE HAS NO ON-CHAIN ESCROW"
+		return
+	_pending_chain_action = "join_challenge"
+	_pending_join_challenge = int(ch.id)
+	_online_status.text = "MATCHING ◎ %.2f STAKE IN PHANTOM…" % GameState.stake_sol
+	Wallet.join_match_from_vault(str(wager.host), str(wager.seed))
 
 func _build_online_ui(v: VBoxContainer) -> void:
 	_online_panel = VBoxContainer.new()
@@ -548,9 +602,14 @@ func _build_online_ui(v: VBoxContainer) -> void:
 	_lobby_panel.add_child(lobby_row)
 	var create_btn := UiKit.button("CREATE CHALLENGE (USES SELECTED MAP)")
 	create_btn.pressed.connect(func() -> void:
-		Net.client_create_challenge(GameState.selected_map)
-		_online_status.text = "CHALLENGE UP — WAITING FOR AN OPPONENT…")
+		_create_challenge_with_wager())
 	lobby_row.add_child(create_btn)
+	var royale_btn := UiKit.button("ROYALE QUEUE")
+	royale_btn.tooltip_text = "8-player Mini Royale — bots fill empty slots"
+	royale_btn.pressed.connect(func() -> void:
+		Net.client_join_br_queue()
+		_online_status.text = "IN ROYALE QUEUE — WAITING FOR PLAYERS…")
+	lobby_row.add_child(royale_btn)
 	var leave_btn := UiKit.button("DISCONNECT")
 	leave_btn.pressed.connect(_leave_online)
 	lobby_row.add_child(leave_btn)
@@ -565,13 +624,18 @@ func _build_online_ui(v: VBoxContainer) -> void:
 	Net.lobby_updated.connect(_on_lobby_updated)
 	Net.match_ready.connect(func(_map: int, _slot: int, _names: Array) -> void:
 		get_tree().change_scene_to_file("res://scenes/net_match.tscn"))
+	Net.br_match_ready.connect(func(_slot: int, _names: Array, _seed: int, _total: int) -> void:
+		get_tree().change_scene_to_file("res://scenes/net_br_match.tscn"))
+	Net.br_queue_state.connect(func(count: int, starting_in: float) -> void:
+		_online_status.text = "ROYALE QUEUE %d/8 — STARTING IN %d…" \
+			% [count, int(ceil(starting_in))])
 	if Net.is_client():  # back from an online match
 		_show_lobby("CONNECTED")
 		Net.client_request_lobby()
 
 func _connect_online() -> void:
 	var parts := _addr_edit.text.strip_edges().split(":")
-	var port := Net.DEFAULT_PORT
+	var port := Net.default_port_for(parts[0])
 	if parts.size() > 1 and parts[1].is_valid_int():
 		port = parts[1].to_int()
 	if parts[0].is_empty():
@@ -610,7 +674,7 @@ func _on_lobby_updated(challenge_list: Array) -> void:
 	for ch: Dictionary in challenge_list:
 		var b := UiKit.button("JOIN  %s  —  %s" % [ch.host_name,
 			GameState.map_names.get(ch.map as GameState.MapId, "?")])
-		b.pressed.connect(func() -> void: Net.client_join_challenge(ch.id))
+		b.pressed.connect(func() -> void: _join_challenge_with_wager(ch))
 		_challenge_list.add_child(b)
 
 func _select_map(map_id: GameState.MapId) -> void:
